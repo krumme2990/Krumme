@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Sikkerheds-skills · læringsbibliotek</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2b3340;
+    --txt:#e6edf3; --dim:#9aa7b4; --accent:#58a6ff;
+    --red:#ff7b72; --blue:#58a6ff; --osint:#d2a8ff; --recon:#f0b429; --cloud:#56d4dd; --forensics:#7ee787;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  a{color:var(--accent);text-decoration:none}
+  header{position:sticky;top:0;z-index:10;background:rgba(13,17,23,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+    padding:env(safe-area-inset-top) 14px 0}
+  .wrap{max-width:900px;margin:0 auto}
+  h1{font-size:19px;margin:12px 0 2px;display:flex;gap:8px;align-items:center}
+  .sub{color:var(--dim);font-size:12.5px;margin:0 0 10px}
+  .banner{background:#3a2a12;border:1px solid #6b4e1f;color:#f0d8a8;
+    font-size:12px;padding:8px 12px;border-radius:8px;margin:0 0 12px}
+  .search{width:100%;padding:12px 14px;font-size:16px;color:var(--txt);
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;outline:none}
+  .search:focus{border-color:var(--accent)}
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:12px 0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{white-space:nowrap;padding:6px 13px;border-radius:999px;cursor:pointer;
+    font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--dim);user-select:none}
+  .chip.on{color:#0d1117;font-weight:600;border-color:transparent}
+  .chip[data-c=all].on{background:#e6edf3}
+  .chip[data-c=red].on{background:var(--red)} .chip[data-c=blue].on{background:var(--blue)}
+  .chip[data-c=osint].on{background:var(--osint)} .chip[data-c=recon].on{background:var(--recon)}
+  .chip[data-c=cloud].on{background:var(--cloud)} .chip[data-c=forensics].on{background:var(--forensics)}
+  .count{color:var(--dim);font-size:12.5px;padding:0 0 10px}
+  main{max-width:900px;margin:0 auto;padding:14px 14px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:13px 15px;margin-bottom:11px;cursor:pointer;transition:border-color .12s}
+  .card:active{border-color:var(--accent)}
+  .card h3{margin:0 0 5px;font-size:15.5px;word-break:break-word}
+  .card p{margin:0 0 9px;font-size:13.5px;color:var(--dim)}
+  .tags{display:flex;flex-wrap:wrap;gap:5px}
+  .t{font-size:10.5px;padding:2px 8px;border-radius:999px;background:var(--panel2);color:var(--dim);border:1px solid var(--line)}
+  .t.cat{color:#0d1117;font-weight:700;border:none}
+  .t.cat.red{background:var(--red)} .t.cat.blue{background:var(--blue)}
+  .t.cat.osint{background:var(--osint)} .t.cat.recon{background:var(--recon)}
+  .t.cat.cloud{background:var(--cloud)} .t.cat.forensics{background:var(--forensics)}
+  /* detail */
+  #detail{display:none;max-width:900px;margin:0 auto;padding:10px 14px 70px}
+  .back{display:inline-flex;align-items:center;gap:6px;background:var(--panel);
+    border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:14px;cursor:pointer;margin:8px 0 14px}
+  .md{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 20px;overflow-wrap:anywhere}
+  .md h1{font-size:22px;border:0;background:0;position:static;padding:0}
+  .md h2{font-size:18px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-top:26px}
+  .md h3{font-size:15.5px;margin-top:20px}
+  .md p,.md li{font-size:14.5px}
+  .md code{background:var(--panel2);padding:1.5px 5px;border-radius:5px;font-size:13px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .md pre{background:#0a0d12;border:1px solid var(--line);border-radius:10px;padding:13px;
+    overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .md pre code{background:0;padding:0;font-size:12.5px;line-height:1.5}
+  .md table{border-collapse:collapse;width:100%;font-size:13px;display:block;overflow-x:auto}
+  .md th,.md td{border:1px solid var(--line);padding:6px 9px;text-align:left}
+  .md a{word-break:break-all}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+  .msg{color:var(--dim);text-align:center;padding:40px 10px;font-size:14px}
+  .ghlink{font-size:13px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>🛡️ Sikkerheds-skills</h1>
+  <p class="sub" id="subline">Læringsbibliotek · indlæser…</p>
+  <div class="banner">📚 Kun til læring og forståelse. Teknikkerne er dual-use og må kun bruges på systemer du selv ejer eller har <b>skriftlig tilladelse</b> til at teste. Community-projekt — ikke tilknyttet Anthropic.</div>
+  <input id="q" class="search" placeholder="Søg: fx kerberos, volatility, aws, phishing…" autocomplete="off" autocorrect="off" autocapitalize="off">
+  <div class="chips" id="chips">
+    <span class="chip on" data-c="all">Alle</span>
+    <span class="chip" data-c="red">Offensiv / Red</span>
+    <span class="chip" data-c="blue">Defensiv / Blue</span>
+    <span class="chip" data-c="osint">OSINT</span>
+    <span class="chip" data-c="recon">Recon</span>
+    <span class="chip" data-c="cloud">Cloud</span>
+    <span class="chip" data-c="forensics">Forensics</span>
+  </div>
+  <div class="count" id="count"></div>
+</div></header>
+
+<main id="list"><div class="msg">Indlæser bibliotek…</div></main>
+<div id="detail"></div>
+
+<script src="vendor/marked.min.js"></script>
+<script>
+const CATNAME={red:"Offensiv / Red",blue:"Defensiv / Blue",osint:"OSINT",recon:"Recon",cloud:"Cloud",forensics:"Forensics"};
+let DATA=[], cat="all", term="", GH="https://github.com/mukul975/anthropic-cybersecurity-skills/tree/main/";
+const $=s=>document.querySelector(s);
+const list=$("#list"), detail=$("#detail");
+
+fetch("skills-index.json").then(r=>r.json()).then(j=>{
+  DATA=j.skills; GH_total=j.total;
+  $("#subline").textContent=`${j.total} skills · 6 kategorier · kilde: ${j.source}`;
+  render();
+}).catch(e=>{ list.innerHTML=`<div class="msg">Kunne ikke indlæse skills-index.json.<br>${e}</div>`; });
+
+function matches(s){
+  if(cat!=="all" && !s.c.includes(cat)) return false;
+  if(!term) return true;
+  const h=(s.n+" "+s.d+" "+s.t.join(" ")).toLowerCase();
+  return term.split(/\s+/).every(w=>h.includes(w));
+}
+function esc(x){return x.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function render(){
+  const r=DATA.filter(matches);
+  $("#count").textContent=`${r.length} skills${cat!=="all"?" i "+CATNAME[cat]:""}${term?` · søgning "${term}"`:""}`;
+  if(!r.length){list.innerHTML='<div class="msg">Ingen skills matcher. Prøv et andet ord.</div>';return;}
+  list.innerHTML=r.slice(0,400).map((s,i)=>{
+    const idx=DATA.indexOf(s);
+    const cats=s.c.map(c=>`<span class="t cat ${c}">${CATNAME[c]}</span>`).join("");
+    const tags=s.t.slice(0,6).map(t=>`<span class="t">${esc(t)}</span>`).join("");
+    return `<div class="card" onclick="open_(${idx})">
+      <h3>${esc(s.n.replace(/-/g,' '))}</h3>
+      <p>${esc(s.d)}</p>
+      <div class="tags">${cats}${tags}</div></div>`;
+  }).join("") + (r.length>400?`<div class="msg">+ ${r.length-400} flere — indsnævr med søgning.</div>`:"");
+}
+
+function open_(i){
+  const s=DATA[i];
+  window.scrollTo(0,0);
+  list.style.display="none"; $("header").style.display="none"; detail.style.display="block";
+  const cats=s.c.map(c=>`<span class="t cat ${c}">${CATNAME[c]}</span>`).join("");
+  detail.innerHTML=`<div class="back" onclick="close_()">← Tilbage til listen</div>
+    <div class="meta">${cats}</div>
+    <div class="md" id="mdbox"><p style="color:var(--dim)">Henter indhold…</p></div>
+    <p class="ghlink">📎 Mappe med scripts & referencer: <a href="${GH}${s.p}" target="_blank" rel="noopener">${s.p} på GitHub</a></p>`;
+  location.hash=s.n;
+  fetch(s.p+"/SKILL.md").then(r=>{if(!r.ok)throw 0;return r.text();}).then(t=>{
+    t=t.replace(/^---\n[\s\S]*?\n---\n/,"");              // strip frontmatter
+    $("#mdbox").innerHTML=marked.parse(t);
+  }).catch(()=>{
+    $("#mdbox").innerHTML=`<p>SKILL.md kunne ikke hentes lokalt (kun muligt når siden serveres fra skills-repoet).</p>
+      <p><a href="${GH}${s.p}" target="_blank" rel="noopener">Åbn på GitHub i stedet →</a></p>`;
+  });
+}
+function close_(){
+  detail.style.display="none"; list.style.display="block"; $("header").style.display="block";
+  location.hash="";
+}
+
+$("#q").addEventListener("input",e=>{term=e.target.value.trim().toLowerCase();render();});
+$("#chips").addEventListener("click",e=>{
+  const c=e.target.dataset.c; if(!c)return;
+  cat=c; [...document.querySelectorAll(".chip")].forEach(x=>x.classList.toggle("on",x.dataset.c===c));
+  render();
+});
+window.addEventListener("popstate",()=>{ if(detail.style.display==="block")close_(); });
+</script>
+</body>
+</html>
