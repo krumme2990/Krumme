@@ -84,10 +84,34 @@ rm -rf ~/sec-skills
 
 ---
 
+## Sikkerhed
+Siden er statisk og skrivebeskyttet og ligger kun på dit eget private Tailscale-net
+— men den er alligevel hærdet:
+
+- **Security-headers** på hvert svar fra `server.py`: streng `Content-Security-Policy`
+  (`script-src 'self'` — kun lokale scripts), `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`.
+- **`SKILL.md` renses** gennem DOMPurify før visning, så en skill-fil aldrig kan
+  køre indlejret `<script>`, `onerror`-handlers eller `javascript:`-links.
+- **Ingen inline-scripts** og ingen tredjeparts-domæner — alt hentes fra samme origin.
+- **Procces-hærdning** af servicen (`NoNewPrivileges`, `ProtectSystem=strict`,
+  skrivebeskyttet datamappe m.m.).
+- **HTTPS** fås oveni med `sudo tailscale serve --bg 8787` (Tailscale krypterer
+  i forvejen al trafik via WireGuard).
+
+Afhængigheder (vendored, så siden virker offline — ingen `npm install` på Pi'en):
+
+| Fil | Bibliotek | Version | Licens |
+|-----|-----------|---------|--------|
+| `web/vendor/marked.min.js` | marked (markdown→HTML) | 12.0.2 | MIT |
+| `web/vendor/purify.min.js` | DOMPurify (HTML-rensning) | 3.5.2 | Apache-2.0 |
+
 ## Hvordan det hænger sammen
-- `web/index.html` — selve siden (søgning, faner, viser hver skill). Ingen build, ingen internet-afhængighed i brug.
+- `web/index.html` — selve siden (markup + CSP). Ingen build, ingen internet-afhængighed i brug.
+- `web/app.js` — al logik: søgning, faner, henter og renser `SKILL.md`.
+- `web/server.py` — lille hærdet statisk server der sætter security-headers (kun python3, intet at installere).
 - `web/skills-index.json` — genereret indeks over alle 818 skills med kategorier og tags.
-- `web/vendor/marked.min.js` — markdown-renderer (MIT), vendored så siden virker offline.
+- `web/vendor/` — `marked.min.js` + `purify.min.js`, vendored.
 - `setup.sh` — henter skills-repoet, kobler websiden på, opretter servicen.
 
 Siden læser hver skills `SKILL.md` lokalt fra Pi'en, så du kan læse det fulde
