@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Segmenter, cleanSegment, compare, judge, limitFor, makeFrame, mirror, pack, recognize, validSamples } from './core.js';
+import { BUILTIN, demo } from './builtin.js';
 
 let seed = 1;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
@@ -128,4 +129,20 @@ test('import-tjek afviser ødelagte data', () => {
 
 test('pakkede tegn ligner originalen', () => {
   assert.ok(compare(make('vink'), pack(make('vink'))).distance < 0.15);
+});
+
+test('de indbyggede pegetegn kendes fra hinanden, også med støj og spejlvendt', () => {
+  for (const { word } of BUILTIN) for (const flip of [false, true]) {
+    let seg = demo(word).map((f) => ({ ...f, hands: f.hands.map((h) => h && h.map((p) => p.map((v) => v + rnd() * 0.02))) }));
+    if (flip) seg = mirror(seg);
+    assert.equal(recognize(seg, BUILTIN)?.sign.word, word);
+  }
+});
+
+test('de indbyggede tegn afviser åben hånd og forklarer forkert retning', () => {
+  assert.equal(recognize(make('vink'), BUILTIN), null);
+  assert.equal(judge(make('vink'), BUILTIN[0], BUILTIN).hint, 'finger');
+  const r = judge(demo('du'), BUILTIN[0], BUILTIN);
+  assert.equal(r.hint, 'direction');
+  assert.equal(r.other.word, 'du');
 });

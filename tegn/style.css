@@ -67,4 +67,8 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 button.right{border-color:var(--ok);color:var(--ok)}
 button.wrong{border-color:var(--warn);color:var(--warn)}
 a{color:var(--accent)}
-#first-sign{margin-bottom:14px}
+.figure{height:250px;margin:10px 0;background:#05070a;border-radius:12px}
+.figure canvas,#how-figure canvas{width:100%;height:100%;object-fit:contain}
+.how{display:flex;gap:12px;align-items:center;margin:0 0 12px}
+#how-figure{flex:0 0 150px;height:150px;background:#05070a;border-radius:12px}
+#how-text{margin:0;font-size:15px}

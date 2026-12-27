@@ -1,5 +1,6 @@
 import { Segmenter, cleanSegment, isActive, judge, limitFor, pack, recognize, usable, validSamples } from './core.js';
 import { deleteSign, loadSigns, saveSign } from './store.js';
+import { BUILTIN } from './builtin.js';
 import { QUESTION, QUIZ, SIGNS } from './lesson.js';
 import { detect, loadModels, readClip } from './tracker.js';
 
@@ -10,7 +11,11 @@ const EXAMPLES = 3;
 const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 
-let signs = [];
+let own = [];               // tegn brugeren selv har optaget
+let signs = BUILTIN;        // alle tegn; egne optagelser erstatter de indbyggede
+function refresh() {
+  signs = [...BUILTIN.filter((b) => !own.some((s) => s.word.toLowerCase() === b.word)), ...own];
+}
 let view = 'speak';
 let tolerance = Number(localStorage.getItem('tolerance')) || 1;
 const say = (text, el) => { el.textContent = text; };
@@ -138,30 +143,42 @@ function figure(c, f) {
   g.clearRect(0, 0, 600, 600);
   g.lineCap = g.lineJoin = 'round';
   const line = (pts, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...p(q)) : g.moveTo(...p(q)))); g.stroke(); };
+  const dot = (q, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(...p(q), r, 0, 7); g.fill(); };
   const [nose, ls, rs, le, re] = f.body;
   g.fillStyle = '#2b3340';
   g.beginPath(); g.ellipse(...p(nose), 58, 74, 0, 0, 7); g.fill();
+  for (const side of [-0.11, 0.11]) dot([nose[0] + side, nose[1] - 0.05], 7, '#9aa7b4');
   line([ls, rs, [rs[0] * 0.8, 1.7], [ls[0] * 0.8, 1.7], ls], '#2b3340', 34);
   [[ls, le, f.hands[0]], [rs, re, f.hands[1]]].forEach(([a, b, h]) => {
     if (!h) return;
     line([a, b, h[0]], '#46536a', 26);
     for (const [i, j] of LINKS) line([h[i], h[j]], '#f0b429', 9);
+    if (h[8][2] < h[5][2] - 0.15) {                       // fingeren peger ud mod dig
+      g.strokeStyle = '#7ee787'; g.lineWidth = 6;
+      for (const r of [26, 44]) { g.beginPath(); g.arc(...p(h[8]), r, 0, 7); g.stroke(); }
+      dot(h[8], 14, '#7ee787');
+    }
   });
 }
 
 // ---------- Lektion ----------
+let lessonPlayers = [];
+function clearLesson() { lessonPlayers.forEach((p) => p.free()); lessonPlayers = []; }
 function renderLesson() {
+  clearLesson();
   const part = (label, text) => el('p', {}, el('b', { textContent: `${label}: ` }), text);
   const box = (title, x, ...more) => el('article', { className: 'box' }, el('h2', { textContent: title }),
     part('✋ Hånd', x.hand), part('🙂 Ansigt og krop', x.face), ...more);
   $('lesson').replaceChildren(
     ...SIGNS.map((x) => {
-      const known = signs.find((s) => s.word === x.word);
-      return box(x.word, x, el('div', { className: 'row' },
+      const sign = signs.find((s) => s.word === x.word), demo = player(BUILTIN.find((s) => s.word === x.word));
+      lessonPlayers.push(demo);
+      demo.play();
+      return box(`${sign.right ? '✅ ' : ''}${x.word}`, x, el('div', { className: 'figure' }, demo.node), el('div', { className: 'row' },
         el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
         el('button', {
-          className: 'primary', textContent: known ? '🎯 Øv tegnet' : '🎥 Lær appen tegnet',
-          onclick: () => { if (known) { target = known; show('practice'); } else record(x.word); },
+          className: 'primary', textContent: '🎯 Prøv selv',
+          onclick: () => { target = sign; show('practice'); },
         })));
     }),
     box('Sådan stiller du et ja/nej-spørgsmål', QUESTION));
@@ -216,7 +233,7 @@ function clearLearn() {
 }
 
 // ---------- Øv ----------
-let target = null;
+let target = null, howPlayer = null;
 const score = (s) => (s.right + 1) / (s.right + s.wrong + 2);
 function nextTarget() {
   const pool = signs.length > 1 ? signs.filter((s) => s !== target) : signs;
@@ -226,12 +243,21 @@ function nextTarget() {
 }
 function showTarget() {
   say(target ? target.word : 'Ingen tegn endnu', $('target'));
+  howPlayer?.free();
+  howPlayer = target?.how ? player(target) : null;
+  $('how').hidden = !howPlayer;
+  $('how-figure').replaceChildren(...(howPlayer ? [howPlayer.node] : []));
+  say(target?.how || '', $('how-text'));
+  howPlayer?.play();
+  $('peek').hidden = !!howPlayer;
   say(target ? 'Lav tegnet, og sænk så hænderne.' : 'Tilføj et tegn under "Mine tegn".', $('feedback'));
   $('peek').disabled = $('next').disabled = !target;
   mark('');
   segmenter.current = new Segmenter({ needRest: true });
 }
 const HINTS = {
+  finger: 'Stræk pegefingeren, og fold de andre fingre.',
+  direction: 'Fingeren peger ikke det rigtige sted hen. Kig på figuren.',
   hands: 'Tjek hvor mange hænder tegnet bruger.',
   position: 'Kig på, hvor hånden er, og hvordan den bevæger sig.',
   shape: 'Kig på fingrene: håndformen passer ikke helt.',
@@ -275,9 +301,7 @@ function renderSentence() {
 }
 function startSpeak() {
   renderSentence();
-  $('first-sign').hidden = signs.length > 0;
-  if (!signs.length) return say('Appen kender ingen tegn endnu. Vis den et tegn tre gange, så kan den genkende det og sige ordet.', $('heard'));
-  say('Lav et tegn. Hold en kort pause mellem hvert.', $('heard'));
+  say(`Lav et tegn, fx "${signs[0].word}". Hold en kort pause mellem hvert.`, $('heard'));
   segmenter.current = new Segmenter();
   startCamera(document.querySelector('#view-speak .cam-slot'), (seg) => {
     if (!seg) return;
@@ -290,20 +314,20 @@ function startSpeak() {
     speak(hit.sign.word);
   });
 }
-$('first-sign').onclick = () => show('signs');
 $('undo').onclick = () => { sentence.pop(); renderSentence(); };
 $('clear').onclick = () => { sentence = []; renderSentence(); };
 $('say').onclick = () => speak(sentence.join(' '));
 
 // ---------- Mine tegn ----------
-const save = (sign) => saveSign(sign).catch((e) => alert(`Tegnet kunne ikke gemmes: ${e?.message || 'lageret er fuldt'}`));
+const save = async (sign) => sign.builtin || saveSign(sign).catch((e) => alert(`Tegnet kunne ikke gemmes: ${e?.message || 'lageret er fuldt'}`));
 const cleanWord = () => $('word').value.trim().replace(/\s+/g, ' ');
 
 async function addSamples(word, samples, clip) {
-  let sign = signs.find((s) => s.word.toLowerCase() === word.toLowerCase());
+  let sign = own.find((s) => s.word.toLowerCase() === word.toLowerCase());
   if (!sign) {
     sign = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, word, samples: [], clip: null, right: 0, wrong: 0 };
-    signs.push(sign);
+    own.push(sign);
+    refresh();
   }
   sign.samples.push(...samples);
   sign.limit = limitFor(sign.samples);
@@ -314,7 +338,7 @@ async function addSamples(word, samples, clip) {
   if (view === 'lesson') renderLesson();
 }
 function renderSigns() {
-  $('list').replaceChildren(...signs.map((s) => el('div', { className: 'item' },
+  $('list').replaceChildren(...own.map((s) => el('div', { className: 'item' },
     el('div', {}, el('b', { textContent: s.word }), el('br'),
       el('span', { className: 'dim', textContent: `${s.samples.length} eksempler${s.right + s.wrong ? ` · ${s.right} af ${s.right + s.wrong} rigtige` : ''}` })),
     el('button', { textContent: '🎥 Flere', onclick: () => record(s.word) }),
@@ -323,11 +347,12 @@ function renderSigns() {
       onclick: async () => {
         if (!confirm(`Slet tegnet "${s.word}"?`)) return;
         await deleteSign(s.id);
-        signs = signs.filter((x) => x !== s);
+        own = own.filter((x) => x !== s);
+        refresh();
         renderSigns();
       },
     }))));
-  $('export').disabled = !signs.length;
+  $('export').disabled = !own.length;
 }
 
 let recording = null;
@@ -429,7 +454,7 @@ $('clip-learn').onclick = async () => {
 };
 
 $('export').onclick = () => {
-  const data = { app: 'tegnsprog-til-tale', version: 1, signs: signs.map(({ word, samples }) => ({ word, samples })) };
+  const data = { app: 'tegnsprog-til-tale', version: 1, signs: own.map(({ word, samples }) => ({ word, samples })) };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   el('a', { href: url, download: 'mine-tegn.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -444,7 +469,7 @@ $('import-file').onchange = async () => {
     const ok = data.app === 'tegnsprog-til-tale' && Array.isArray(data.signs) &&
       data.signs.every((s) => typeof s?.word === 'string' && s.word.trim() && s.word.length <= 40 && validSamples(s.samples));
     if (!ok) throw new Error();
-    const fresh = data.signs.filter((s) => !signs.some((x) => x.word.toLowerCase() === s.word.trim().toLowerCase()));
+    const fresh = data.signs.filter((s) => !own.some((x) => x.word.toLowerCase() === s.word.trim().toLowerCase()));
     for (const s of fresh) await addSamples(s.word.trim(), s.samples, null);
     alert(`${fresh.length} nye tegn hentet. ${data.signs.length - fresh.length} fandtes i forvejen.`);
   } catch { alert('Filen er ikke en gyldig kopi fra denne app.'); }
@@ -460,6 +485,9 @@ function show(name) {
   view = name;
   stopCamera();
   clearLearn();
+  clearLesson();
+  howPlayer?.free();
+  howPlayer = null;
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `view-${name}`; });
   document.querySelectorAll('nav button').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   ({ lesson: renderLesson, learn: renderLearn, practice: startPractice, speak: startSpeak, signs: renderSigns })[name]();
@@ -471,6 +499,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('ideas').append(...IDEAS.map((w) => el('option', { value: w })));
-try { signs = await loadSigns(); } catch { alert('Browseren tillader ikke lagring her, så dine tegn bliver ikke gemt. Prøv uden privat vindue.'); }
+try { own = await loadSigns(); refresh(); } catch { alert('Browseren tillader ikke lagring her, så dine tegn bliver ikke gemt. Prøv uden privat vindue.'); }
 navigator.storage?.persist?.();
-show('speak');
+show('lesson');

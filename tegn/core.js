@@ -163,6 +163,7 @@ export function limitFor(samples) {
 /** signs: [{id, samples, limit}]. Returnerer alle tegn, bedste først. */
 export function rank(segment, signs) {
   return signs.filter((s) => s.samples.length).map((sign) => {
+    if (sign.check) return { sign, ...sign.check(segment) };
     const best = sign.samples.map((s) => compare(segment, s)).reduce((a, b) => (a.distance <= b.distance ? a : b));
     return { sign, ...best };
   }).sort((a, b) => a.distance - b.distance);
@@ -182,7 +183,7 @@ export function judge(segment, target, signs, tolerance = 1) {
   const mine = ranked.find((r) => r.sign.id === target.id);
   if (mine.distance <= target.limit * tolerance && ranked[0] === mine) return { ok: true };
   const other = ranked[0] !== mine && ranked[0].distance <= ranked[0].sign.limit * tolerance ? ranked[0].sign : null;
-  const hint = mine.missing > 0.25 ? 'hands' : mine.pos > mine.shape ? 'position' : 'shape';
+  const hint = mine.hint || (mine.missing > 0.25 ? 'hands' : mine.pos > mine.shape ? 'position' : 'shape');
   return { ok: false, hint, other };
 }
 

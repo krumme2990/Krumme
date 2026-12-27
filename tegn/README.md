@@ -3,8 +3,9 @@
 > **Tidlig version.** Hele forløbet er testet i Chromium med en konstrueret
 > testvideo og to tegn, men endnu ikke med rigtigt tegnsprog eller på en telefon.
 
-Lav et tegn foran kameraet, så siger appen ordet højt på dansk. Du lærer selv
-appen tegnene: vis et tegn tre gange, eller brug et videoklip.
+Lav et tegn foran kameraet, så siger appen ordet højt på dansk. Appen
+lærer dig de første tre tegn. Flere tilføjer du ved at vise dem tre gange eller
+bruge et videoklip.
 
 **Windows:** installér [Python](https://www.python.org/downloads/), og dobbeltklik på
 `tegn/start-windows.bat`. **Mac og Linux:**
@@ -40,8 +41,8 @@ så serveren kan godt være en Raspberry Pi.
 - Den oversætter **enkelte tegn, ikke fuldt tegnsprog**. Dansk tegnsprog har sin
   egen grammatik med mimik, mundstillinger og brug af rummet, og det ser appen
   ikke. Brug den ikke i stedet for en tolk.
-- Den kender ingen tegn fra start. Lær den dem fra en, der kan dansk tegnsprog.
-  [Ordbog over Dansk Tegnsprog](https://www.tegnsprog.dk) er god til opslag.
+- Den kan kun tre tegn fra start: jeg, du og han/hun. Flere finder du i
+  [Ordbog over Dansk Tegnsprog](https://www.tegnsprog.dk) og optager selv.
 - Meget ens tegn kan forveksles. Optag flere eksempler med "Flere".
 
 Brug kun videoer, du selv har lavet eller har lov til at bruge.

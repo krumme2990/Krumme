@@ -3,7 +3,7 @@
 export const SIGNS = [
   { word: 'jeg', hand: 'Stræk pegefingeren, fold de andre fingre, og peg på midten af dit eget bryst.',
     face: 'Neutralt ansigt, rolig krop og øjenkontakt.' },
-  { word: 'du', hand: 'Samme håndform. Peg roligt frem mod den, du taler med.',
+  { word: 'du', hand: 'Samme håndform. Peg roligt frem mod den, du taler med. De grønne ringe på figuren betyder, at fingeren peger lige ud mod dig.',
     face: 'Se på personen. Neutralt ansigt, når du bare fortæller noget.' },
   { word: 'han eller hun', hand: 'Samme håndform. Peg ud til siden mod personen. Er personen der ikke, vælger du et fast sted og peger på det igen senere.',
     face: 'Kast et kort blik mod stedet, og se så tilbage på den, du taler med.' },

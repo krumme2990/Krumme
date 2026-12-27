@@ -11,11 +11,11 @@
 <main>
   <section id="view-lesson" class="view pad" hidden>
     <h1>Lektion 1: Hvem taler vi om?</h1>
-    <p>Velkommen! Dansk tegnsprog er et selvstændigt sprog, ikke dansk med hænderne. Ansigt og krop er en del af sproget, så øv altid begge dele.</p>
+    <p>Velkommen! Dansk tegnsprog er et selvstændigt sprog, ikke dansk med hænderne. Ansigt og krop er en del af sproget, så øv altid begge dele. Se på figuren, og tryk <b>Prøv selv</b>: så kigger appen med og retter dig. Figuren er som et spejl.</p>
     <div id="lesson"></div>
     <h2>Quiz</h2>
     <div id="quiz"></div>
-    <p class="dim">Tekst kan ikke erstatte at se tegnene. Tjek dem i <a href="https://www.tegnsprog.dk" target="_blank" rel="noopener noreferrer">Ordbog over Dansk Tegnsprog</a>, og øv dig gerne med en, der bruger sproget. Appens kamera ser kun hænderne, ikke mimikken.</p>
+    <p class="dim">Figuren er forenklet. Se rigtige mennesker lave tegnene i <a href="https://www.tegnsprog.dk" target="_blank" rel="noopener noreferrer">Ordbog over Dansk Tegnsprog</a>, og øv dig gerne med en, der bruger sproget. Appens kamera ser kun hænderne, ikke mimikken.</p>
   </section>
 
   <section id="view-learn" class="view" hidden><div id="feed" class="feed"></div></section>
@@ -23,6 +23,7 @@
   <section id="view-practice" class="view pad" hidden>
     <p class="dim">Vis tegnet for</p>
     <h1 id="target" class="word"></h1>
+    <div id="how" class="how"><div id="how-figure"></div><p id="how-text"></p></div>
     <div class="cam-slot"></div>
     <p id="feedback" class="feedback" role="status"></p>
     <div class="row">
@@ -35,7 +36,6 @@
     <h1>Tegnsprog til tale</h1>
     <div class="cam-slot"></div>
     <p id="heard" class="feedback" role="status"></p>
-    <button id="first-sign" class="primary" hidden>➕ Lær appen det første tegn</button>
     <div id="sentence" class="sentence" aria-label="Sætning"></div>
     <div class="row">
       <button id="undo">⌫ Fortryd</button>
@@ -46,6 +46,7 @@
 
   <section id="view-signs" class="view pad" hidden>
     <h1>Mine tegn</h1>
+    <p class="dim">Vil du lære flere? Find ordet i <a href="https://www.tegnsprog.dk" target="_blank" rel="noopener noreferrer">Ordbog over Dansk Tegnsprog</a>, øv det efter videoen, og optag det her, så appen også kan genkende det.</p>
     <form id="add">
       <label for="word">Lær appen et nyt tegn</label>
       <input id="word" list="ideas" maxlength="40" autocomplete="off" placeholder="Skriv ordet, fx mere" required>
@@ -71,8 +72,8 @@
 </main>
 
 <nav>
-  <button data-view="speak">🔊<span>Oversæt</span></button>
   <button data-view="lesson">🎓<span>Lektion</span></button>
+  <button data-view="speak">🔊<span>Oversæt</span></button>
   <button data-view="learn">📱<span>Se tegn</span></button>
   <button data-view="practice">🎯<span>Øv</span></button>
   <button data-view="signs">➕<span>Mine tegn</span></button>
