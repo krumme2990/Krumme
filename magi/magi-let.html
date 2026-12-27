@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- connect-src er bevidst smal: siden kan hente håndmodellen, men ikke sende video eller statistik nogen steder hen -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob: mediastream:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com; connect-src https://cdn.jsdelivr.net https://unpkg.com https://storage.googleapis.com/mediapipe-models/">
+<title>Magi-kamera</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f3efe6; overflow: hidden; font: 16px/1.45 system-ui, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  [hidden] { display: none !important; }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: #12100e; overflow: auto; }
+  #start > div { max-width: 460px; width: 100%; }
+  h1 { font-size: 38px; line-height: 1.1; margin: 0 0 12px; }
+  p { margin: 0 0 16px; color: #c9c1b3; }
+  button, select { font: inherit; color: inherit; background: #2b2723; border: 1px solid #51493f; border-radius: 8px; padding: 9px 13px; cursor: pointer; }
+  button:hover { background: #3a342e; }
+  button:focus-visible, select:focus-visible { outline: 2px solid #ffb35c; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #ffb35c; border-color: #ffb35c; color: #1b130a; }
+  #go { background: #ffb35c; border-color: #ffb35c; color: #1b130a; font-weight: 650; padding: 13px 24px; }
+  #go:disabled { opacity: .6; cursor: wait; }
+  #msg { min-height: 3em; margin-top: 16px; }
+  #panel { position: fixed; left: 16px; top: 16px; width: 310px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; background: rgba(18,16,14,.93); border-radius: 12px; padding: 16px; font-size: 14px; transition: opacity .25s; }
+  body.idle #panel { opacity: 0; pointer-events: none; }
+  body.idle.live { cursor: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  select { width: 100%; margin-bottom: 12px; }
+  dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
+  dt { font-weight: 650; } dd { margin: 0; color: #c9c1b3; }
+  #seen { margin: 0; color: #ffcf99; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<video id="v" playsinline muted hidden></video>
+
+<main id="start"><div>
+  <h1>Magi-kamera</h1>
+  <p>Dine hænder styrer ild, is, lyn og stjernestøv oven på dit webcam. Videoen bliver på din computer.</p>
+  <button id="go">Tænd kameraet</button>
+  <p id="msg" role="status"></p>
+</div></main>
+
+<aside id="panel" hidden>
+  <div class="row" id="elements"></div>
+  <dl>
+    <dt>✋ Åben hånd</dt><dd>oplad en energikugle</dd>
+    <dt>💨 Kast</dt><dd>slyng hånden hurtigt, når kuglen er stor</dd>
+    <dt>✊→✋ Knyt, åbn</dt><dd>gem kraften, og lad den eksplodere</dd>
+    <dt>☝️ Peg</dt><dd>tegn med lys i luften</dd>
+    <dt>✌️ To fingre</dt><dd>magisk skjold</dd>
+    <dt>🙌 To hænder</dt><dd>saml dem foran dig, og lyn springer imellem</dd>
+    <dt>🤘 Horn</dt><dd>skift element</dd>
+  </dl>
+  <div class="row">
+    <button id="bTall">Lodret (V)</button>
+    <button id="bMirror">Spejl (M)</button>
+    <button id="bDark">Mørkere (D)</button>
+    <button id="bFull">Fuld skærm (F)</button>
+    <button id="bHide">Skjul menu (H)</button>
+  </div>
+  <select id="cams" aria-label="Vælg kamera"></select>
+  <p id="seen"></p>
+</aside>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d', { alpha: false }), video = $('v');
+// Let udgave til svage laptops: samme fil, bare med "let" i filnavnet (magi-let.html).
+const LITE = /let[^/]*\.html$/i.test(decodeURIComponent(location.pathname));
+const Q = LITE ? .5 : 1;                 // canvas-opløsning i forhold til W x H
+const DENSITY = LITE ? .4 : 1;           // antal partikler
+if (LITE) document.title = 'Magi-kamera let';
+const TAU = Math.PI * 2;
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/* ---------- Elementer ---------- */
+// colors: kerne -> kant (rgb). lift: opdrift i px/s² (negativ = opad)
+const ELEMENTS = [
+  { name: 'Ild',      colors: ['255,244,200', '255,170,50', '255,80,10'],   lift: -520, arcs: 0, twinkle: false },
+  { name: 'Is',       colors: ['240,253,255', '130,220,255', '40,130,255'], lift: 190,  arcs: 0, twinkle: true },
+  { name: 'Lyn',      colors: ['250,245,255', '175,150,255', '95,60,255'],  lift: 0,    arcs: 4, twinkle: false },
+  { name: 'Stjerner', colors: ['255,250,225', '255,120,210', '60,220,190'], lift: -50,  arcs: 0, twinkle: true },
+];
+let el = 0, tall = false, mirror = true, dark = true;
+let W = 1280, H = 720, time = 0;
+
+function makeSprite(rgb) {
+  const s = document.createElement('canvas'); s.width = s.height = 64;
+  const g = s.getContext('2d'), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, `rgba(${rgb},1)`); grad.addColorStop(.25, `rgba(${rgb},.65)`);
+  grad.addColorStop(.6, `rgba(${rgb},.16)`); grad.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  return s;
+}
+for (const e of ELEMENTS) e.sprites = e.colors.map(makeSprite);
+function glow(sprite, x, y, r, a = 1) {
+  if (r <= 0 || a <= 0) return;
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(sprite, x - r, y - r, r * 2, r * 2);
+}
+
+/* ---------- Partikler, projektiler, trykbølger ---------- */
+const MAX = 1400 * DENSITY;
+let particles = [], shots = [], waves = [], trails = [], shake = 0, flash = 0;
+
+function spark(x, y, vx, vy, r, life, e = el) {
+  if (particles.length < MAX) particles.push({ x, y, vx, vy, r, life, age: 0, e, ci: Math.random() < .3 ? 1 : 2, ph: rnd(TAU) });
+}
+function blast(x, y, power, e = el) {
+  waves.push({ x, y, power, age: 0, e });
+  shake = Math.max(shake, 16 * power); flash = Math.max(flash, .5 * power);
+  for (let i = 0; i < 170 * power * DENSITY; i++) {
+    const a = rnd(TAU), s = rnd(120, 1050) * power;
+    spark(x, y, Math.cos(a) * s, Math.sin(a) * s, rnd(6, 24), rnd(.5, 1.4), e);
+  }
+}
+function drawParticles(dt) {
+  particles = particles.filter(p => (p.age += dt) < p.life);
+  const drag = Math.exp(-2.2 * dt);
+  for (const p of particles) {
+    const E = ELEMENTS[p.e];
+    p.vy += E.lift * dt; p.vx *= drag; p.vy *= drag;
+    p.x += (p.vx + Math.sin(time * 7 + p.ph) * 24) * dt; p.y += p.vy * dt;
+    const k = 1 - p.age / p.life;
+    const a = E.twinkle ? k * (.55 + .45 * Math.sin(time * 18 + p.ph)) : k;
+    glow(E.sprites[p.ci], p.x, p.y, p.r * (.4 + .6 * k), a);
+    if (E.twinkle) glow(E.sprites[0], p.x, p.y, p.r * .35 * k, a);
+  }
+}
+function bolt(a, b, spread, width, e = el, alpha = 1) {
+  let pts = [a, b], amp = spread;
+  for (let n = 0; n < 5; n++) {
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const m = mix(pts[i - 1], pts[i], .5);
+      m.x += rnd(-amp, amp); m.y += rnd(-amp, amp);
+      out.push(m, pts[i]);
+    }
+    pts = out; amp *= .52;
+  }
+  const c = ELEMENTS[e].colors;
+  glowPath(() => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); }, width, c, alpha);
+}
+// Tegn samme streg tre gange (bred og svag -> smal og hvid). Meget billigere end shadowBlur.
+function glowPath(path, width, c, alpha = 1) {
+  ctx.lineCap = ctx.lineJoin = 'round'; path();
+  for (const [w, col, a] of [[5, c[2], .22], [2.2, c[1], .55], [.8, c[0], 1]]) {
+    ctx.globalAlpha = clamp(a * alpha, 0, 1); ctx.lineWidth = width * w; ctx.strokeStyle = `rgb(${col})`; ctx.stroke();
+  }
+}
+function orb(x, y, r, dt, e = el) {
+  const E = ELEMENTS[e], pulse = 1 + .06 * Math.sin(time * 13);
+  ctx.globalCompositeOperation = 'source-over';           // dæk baggrunden, ellers bliver kuglen hvid på lyse vægge
+  glow(E.sprites[2], x, y, r * 2.6, .9); glow(E.sprites[2], x, y, r * 1.8, .9);
+  ctx.globalCompositeOperation = 'lighter';
+  glow(E.sprites[2], x, y, r * 6, .3);                    // lys, der falder på omgivelserne
+  glow(E.sprites[2], x, y, r * 2.4 * pulse, .45);
+  glow(E.sprites[1], x, y, r * 1.6 * pulse, .6);
+  for (let i = 0; i < 5; i++) {                           // hvirvlende overflade
+    const a = time * (2.5 + i * .7) * (i % 2 ? -1 : 1) + i * 1.3;
+    glow(E.sprites[i % 2 + 1], x + Math.cos(a) * r * .55, y + Math.sin(a * 1.2) * r * .55, r * .7, .35);
+  }
+  glow(E.sprites[0], x, y, r * .95, .8);
+  glow(E.sprites[0], x, y, r * .5, 1);
+  for (let i = 0; i < E.arcs; i++) {
+    const a = rnd(TAU), l = r * rnd(1.3, 2.3);
+    bolt({ x, y }, { x: x + Math.cos(a) * l, y: y + Math.sin(a) * l }, r * .35, 1.6, e, .9);
+  }
+  for (let n = r * dt * 2.6 * DENSITY; n > 0; n--) if (n > 1 || Math.random() < n) {
+    const a = rnd(TAU);
+    spark(x + Math.cos(a) * r * .8, y + Math.sin(a) * r * .8, Math.cos(a) * rnd(70), Math.sin(a) * rnd(70), r * rnd(.15, .5), rnd(.35, .95), e);
+  }
+}
+function shield(x, y, R, k) {
+  const c = ELEMENTS[el].colors;
+  glow(ELEMENTS[el].sprites[2], x, y, R * 1.9, .35 * k);
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  const ring = r => glowPath(() => { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); }, 2.2, c);
+  const star = (n, step, r) => glowPath(() => {
+    ctx.beginPath();
+    for (let s = 0; s < (n % step ? 1 : step); s++) for (let i = 0; i <= n; i++) {
+      const a = (i * step + s) / n * TAU;
+      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+  }, 1.7, c);
+  ctx.rotate(time * .8); ring(R); ring(R * .84);
+  glowPath(() => {                                        // runer mellem de to ydre ringe
+    ctx.beginPath();
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * TAU, q = (r, d) => [Math.cos(a + d) * R * r, Math.sin(a + d) * R * r];
+      ctx.moveTo(...q(.87, 0)); ctx.lineTo(...q(.97, 0));
+      ctx.lineTo(...q(i % 3 ? .92 : .95, .06)); if (i % 2) ctx.lineTo(...q(.89, 0));
+    }
+  }, 1.3, c);
+  star(8, 2, R * .84);
+  ctx.rotate(-time * 2); ring(R * .56); star(8, 3, R * .56);
+  ctx.rotate(time * 3); ring(R * .2);
+  ctx.restore();
+  if (Math.random() < .7) { const a = rnd(TAU); spark(x + Math.cos(a) * R, y + Math.sin(a) * R, -Math.sin(a) * 200, Math.cos(a) * 200, rnd(5, 13), .7); }
+}
+
+/* ---------- Hænder ---------- */
+let hands = [];
+const link = { e: 0, x: 0, y: 0, cool: 0 };
+const FOLLOW = LITE ? .85 : .65;         // færre målinger pr. sekund kræver mindre udglatning
+const TIPS = [4, 8, 12, 16, 20];
+
+// Vinklen i det midterste fingerled afgør, om fingeren er strakt. Det virker uanset, hvordan hånden vender.
+function readGesture(w) {
+  const straight = [[5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]].map(([a, b, c]) => {
+    const u = [w[b].x - w[a].x, w[b].y - w[a].y, w[b].z - w[a].z], v = [w[c].x - w[b].x, w[c].y - w[b].y, w[c].z - w[b].z];
+    return (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v) || 1) > .6 ? 1 : 0;
+  }).join('');
+  return { 1111: 'open', '0000': 'fist', 1000: 'point', 1100: 'peace', 1001: 'horns' }[straight] || 'none';
+}
+function toCanvas(l) {
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh);
+  const x = (l.x - .5) * vw * s + W / 2;
+  return { x: mirror ? W - x : x, y: (l.y - .5) * vh * s + H / 2 };
+}
+function updateHands(result, now) {
+  const free = new Set(hands);
+  result.landmarks.forEach((lm, i) => {
+    const pts = lm.map(toCanvas);
+    const palm = [0, 5, 9, 13, 17].reduce((s, k) => ({ x: s.x + pts[k].x / 5, y: s.y + pts[k].y / 5 }), { x: 0, y: 0 });
+    const size = Math.max(dist(pts[0], pts[9]), dist(pts[5], pts[17]) * 1.2, 20);
+    let h = null, best = size * 4;
+    for (const c of free) { const d = dist(c.palm, palm); if (d < best) { best = d; h = c; } }
+    if (h) {
+      free.delete(h);
+      const dt = Math.max(.008, (now - h.seen) / 1000);
+      h.vel = mix(h.vel, { x: (palm.x - h.raw.x) / dt, y: (palm.y - h.raw.y) / dt }, .6);
+      h.pts = h.pts.map((p, k) => mix(p, pts[k], FOLLOW));
+      h.palm = mix(h.palm, palm, FOLLOW); h.size += (size - h.size) * .3;
+    } else {
+      h = { pts, palm, size, vel: { x: 0, y: 0 }, gesture: 'none', cand: '', n: 0, since: now, charge: 0, held: 0, shield: 0, cool: 0, trail: null, switched: false };
+      hands.push(h);
+    }
+    h.raw = palm; h.seen = now;
+    const g = readGesture(result.worldLandmarks[i]);
+    h.n = g === h.cand ? h.n + 1 : 1; h.cand = g;
+    if (h.n >= (LITE ? 2 : 3) && g !== h.gesture) { h.gesture = g; h.since = now; h.switched = false; }
+  });
+  hands = hands.filter(h => {
+    if (now - h.seen < 220) return true;
+    // Hurtige kast bliver så slørede, at sporingen taber hånden. Kast alligevel.
+    if (h.charge > .5 && speed(h) > 5) launch(h);
+    return false;
+  });
+}
+const speed = h => Math.hypot(h.vel.x, h.vel.y) / h.size;   // håndlængder pr. sekund
+const orbPos = h => { const d = mix(h.pts[0], h.pts[9], 1.12); return mix(h.palm, d, .6); };
+const orbR = h => h.size * (.18 + .5 * h.charge);
+
+function launch(h) {
+  const v = Math.hypot(h.vel.x, h.vel.y) || 1, s = clamp(v * 1.2, 1000, 2400), p = orbPos(h);
+  shots.push({ x: p.x, y: p.y, vx: h.vel.x / v * s, vy: h.vel.y / v * s, r: orbR(h), e: el });
+  h.charge = 0; h.cool = .7;
+}
+function setElement(i) {
+  el = i;
+  [...$('elements').children].forEach((b, k) => b.setAttribute('aria-pressed', k === el));
+}
+function drawHands(dt, now) {
+  const open = hands.filter(h => h.gesture === 'open');
+  link.cool = Math.max(0, link.cool - dt);
+  const pair = hands.length === 2 && dist(hands[0].palm, hands[1].palm) < (hands[0].size + hands[1].size) * 2.6;
+  const linked = pair && open.length === 2 && !link.cool;
+  if (linked) {
+    link.e = Math.min(1, link.e + dt / 1.1);
+    const [a, b] = open, m = mix(a.palm, b.palm, .5), d = dist(a.palm, b.palm);
+    Object.assign(link, m);
+    a.charge = b.charge = a.held = b.held = 0;
+    for (const t of TIPS) if (Math.random() < .35 + .5 * link.e) bolt(a.pts[t], b.pts[t], d * .13, 1.8, el, .55 + .45 * link.e);
+    orb(m.x, m.y, clamp(d * .24, 18, 150) * (.3 + .7 * link.e), dt);
+  } else {
+    if (pair && link.e > .6 && hands.some(h => h.gesture === 'fist')) {
+      blast(link.x, link.y, 1.5); link.e = 0; link.cool = 1;
+      for (const h of hands) { h.charge = h.held = 0; h.cool = 1; }
+    }
+    link.e = Math.max(0, link.e - dt * 1.2);
+  }
+
+  for (const h of hands) {
+    h.cool = Math.max(0, h.cool - dt);
+    const g = h.gesture;
+    if (g === 'open' && !linked) {
+      if (h.held > .35) {
+        const p = orbPos(h); blast(p.x, p.y, .6 + .7 * h.held);
+        h.held = h.charge = 0; h.cool = .8;
+      } else if (!h.cool) {
+        h.charge = Math.min(1, h.charge + dt / 1.3);
+        if (h.charge > .5 && speed(h) > 7.5) launch(h);
+        else { const p = orbPos(h); orb(p.x, p.y, orbR(h), dt); }
+      }
+      if (h.charge > .1) for (const t of TIPS) glow(ELEMENTS[el].sprites[1], h.pts[t].x, h.pts[t].y, h.size * .2, h.charge * .7);
+    } else if (g === 'fist') {
+      if (h.charge > .35) h.held = h.charge;
+      h.charge = 0;
+      if (h.held) {
+        const E = ELEMENTS[el], r = h.size * (1 + .12 * Math.sin(time * 22));
+        glow(E.sprites[2], h.palm.x, h.palm.y, r * 2.3 * h.held, .65); glow(E.sprites[1], h.palm.x, h.palm.y, r * 1.1 * h.held, .6);
+        const a = rnd(TAU), d = h.size * 1.9;           // gnister suges ind i næven
+        spark(h.palm.x + Math.cos(a) * d, h.palm.y + Math.sin(a) * d, -Math.cos(a) * d * 3, -Math.sin(a) * d * 3, rnd(5, 13), .45);
+      }
+    } else if (!linked) {
+      h.charge = Math.max(0, h.charge - dt * 1.5);
+      if (g !== 'none') h.held = 0;
+      if (h.charge > .05) { const p = orbPos(h); orb(p.x, p.y, orbR(h), dt); }
+    }
+
+    h.shield = clamp(h.shield + (g === 'peace' ? dt * 4 : -dt * 5), 0, 1);
+    if (h.shield > 0) shield(h.palm.x, h.palm.y, h.size * 2.1, 1 - (1 - h.shield) ** 3);
+
+    if (g === 'point') {
+      const p = h.pts[8];
+      if (!h.trail) trails.push(h.trail = { pts: [], e: el });
+      const last = h.trail.pts.at(-1);
+      if (!last || dist(last, p) > 3) h.trail.pts.push({ x: p.x, y: p.y, t: time });
+      const S = ELEMENTS[el].sprites;
+      glow(S[2], p.x, p.y, h.size * .7, .8); glow(S[0], p.x, p.y, h.size * .26, 1);
+      if (Math.random() < .7) spark(p.x, p.y, rnd(-90, 90), rnd(-90, 90), rnd(4, 12), rnd(.4, 1));
+    } else h.trail = null;
+
+    if (g === 'horns' && !h.switched && now - h.since > 350) {
+      h.switched = true; setElement((el + 1) % ELEMENTS.length); blast(h.palm.x, h.palm.y, .45);
+    }
+  }
+}
+function drawTrails() {
+  const LIFE = 2.6;
+  for (const t of trails) {
+    while (t.pts.length && time - t.pts[0].t > LIFE) t.pts.shift();
+    const P = t.pts, STEP = 6;                             // bidder, så halen kan fade gradvist
+    for (let i = 0; i < P.length - 1; i += STEP) {
+      const k = 1 - (time - P[i].t) / LIFE;
+      glowPath(() => { ctx.beginPath(); ctx.moveTo(P[i].x, P[i].y); for (let j = i + 1; j <= Math.min(i + STEP, P.length - 1); j++) ctx.lineTo(P[j].x, P[j].y); }, 1 + 4 * k, ELEMENTS[t.e].colors, k);
+    }
+  }
+  trails = trails.filter(t => t.pts.length || hands.some(h => h.trail === t));
+}
+function drawShots(dt) {
+  shots = shots.filter(s => {
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    for (let i = 0; i < 5 * DENSITY; i++) spark(s.x + rnd(-s.r, s.r) * .5, s.y + rnd(-s.r, s.r) * .5, -s.vx * rnd(.25), -s.vy * rnd(.25), s.r * rnd(.25, .8), rnd(.3, .8), s.e);
+    orb(s.x, s.y, s.r, dt, s.e);
+    if (s.x > 0 && s.x < W && s.y > 0 && s.y < H) return true;
+    blast(clamp(s.x, 0, W), clamp(s.y, 0, H), 1.1, s.e);
+    return false;
+  });
+}
+function drawWaves(dt) {
+  waves = waves.filter(w => (w.age += dt) < .7);
+  for (const w of waves) {
+    const k = w.age / .7, E = ELEMENTS[w.e], r = (1 - (1 - k) ** 3) * 460 * w.power;
+    glow(E.sprites[1], w.x, w.y, 480 * w.power * (1 - k), 1 - k); glow(E.sprites[0], w.x, w.y, 230 * w.power * (1 - k), 1 - k);
+    glowPath(() => { ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, TAU); }, 1 + 9 * (1 - k), E.colors, 1 - k);
+  }
+}
+
+/* ---------- Hovedløkke ---------- */
+let tracker = null, lastFrame = -1, lastTrack = 0, lastT = 0, lastSeenText = '';
+const NAMES = { open: 'åben hånd', fist: 'knyttet', point: 'peger', peace: 'to fingre', horns: 'horn', none: 'andet' };
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (LITE && now - lastT < 28) return;    // højst ca. 30 billeder i sekundet
+  const dt = Math.min(.05, (now - lastT) / 1000 || .016); lastT = now; time += dt;
+  if (video.readyState < 2) return;
+  if (video.currentTime !== lastFrame && (!LITE || now - lastTrack > 60)) {
+    lastFrame = video.currentTime; lastTrack = now;
+    updateHands(tracker.detectForVideo(video, now), now);
+    const txt = hands.length ? 'Ser: ' + hands.map(h => NAMES[h.gesture]).join(' + ') : 'Ser ingen hænder endnu';
+    if (txt !== lastSeenText) $('seen').textContent = lastSeenText = txt;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh) * (shake > .5 ? 1.04 : 1);
+  ctx.setTransform(Q, 0, 0, Q, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.translate(W / 2 + rnd(-shake, shake), H / 2 + rnd(-shake, shake)); if (mirror) ctx.scale(-1, 1);
+  ctx.drawImage(video, -vw * s / 2, -vh * s / 2, vw * s, vh * s);
+  ctx.setTransform(Q, 0, 0, Q, 0, 0);
+  if (dark) { ctx.fillStyle = 'rgba(6,4,14,.36)'; ctx.fillRect(0, 0, W, H); }
+
+  ctx.globalCompositeOperation = 'lighter';
+  drawTrails(); drawHands(dt, now); drawShots(dt); drawWaves(dt); drawParticles(dt);
+  if (flash > .01) { ctx.globalAlpha = Math.min(.6, flash); ctx.fillStyle = `rgb(${ELEMENTS[el].colors[1]})`; ctx.fillRect(0, 0, W, H); }
+  shake *= Math.exp(-7 * dt); flash *= Math.exp(-9 * dt);
+}
+
+/* ---------- Opstart ---------- */
+const VERSION = '1.5.0';
+const CDNS = [`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`, `https://unpkg.com/@mediapipe/tasks-vision@${VERSION}`];
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+async function loadTracker() {
+  let err;
+  for (const cdn of CDNS) for (const delegate of ['GPU', 'CPU']) {
+    try {
+      const { FilesetResolver, HandLandmarker } = await import(`${cdn}/vision_bundle.mjs`);
+      const files = await FilesetResolver.forVisionTasks(`${cdn}/wasm`);
+      return await HandLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .4,
+      });
+    } catch (e) { err = e; console.warn(cdn, delegate, e); }
+  }
+  throw Object.assign(new Error('tracker'), { cause: err });
+}
+async function openCamera(deviceId) {
+  video.srcObject?.getTracks().forEach(t => t.stop());
+  const size = { width: { ideal: 1280 * Q }, height: { ideal: 720 * Q }, frameRate: { ideal: 30 } };
+  video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { ...size, deviceId: { exact: deviceId } } : size });
+  await video.play();
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  const current = video.srcObject.getVideoTracks()[0].getSettings().deviceId;
+  $('cams').replaceChildren(...cams.map((d, i) => new Option(d.label || `Kamera ${i + 1}`, d.deviceId, false, d.deviceId === current)));
+}
+function explain(e) {
+  if (e.message === 'tracker') return 'Kunne ikke hente håndsporingen. Tjek internetforbindelsen, og prøv igen.';
+  return {
+    NotAllowedError: 'Browseren har ikke lov til at bruge kameraet. Klik på kamera-ikonet ved adresselinjen, vælg Tillad, og prøv igen.',
+    NotFoundError: 'Fandt intet kamera på computeren.',
+    NotReadableError: 'Kameraet er optaget. Luk TikTok, Zoom eller andre programmer, der bruger det, og prøv igen.',
+  }[e.name] || 'Noget gik galt: ' + e.message;
+}
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  try {
+    $('msg').textContent = 'Venter på kameraet. Sig ja, hvis browseren spørger.';
+    await openCamera();
+    $('msg').textContent = 'Henter håndsporing. Første gang kan det tage et øjeblik.';
+    tracker ??= await loadTracker();
+    $('start').hidden = true; $('panel').hidden = false; document.body.classList.add('live');
+    wake(); requestAnimationFrame(frame);
+  } catch (e) {
+    console.error(e); $('msg').textContent = explain(e); $('go').disabled = false;
+    video.srcObject?.getTracks().forEach(t => t.stop());
+  }
+};
+
+/* ---------- Menu og taster ---------- */
+let idleTimer, locked = false;
+function wake() {
+  if (locked) return;
+  document.body.classList.remove('idle'); clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => document.body.classList.add('idle'), 6000);
+}
+function syncButtons() {
+  $('bTall').setAttribute('aria-pressed', tall); $('bMirror').setAttribute('aria-pressed', mirror); $('bDark').setAttribute('aria-pressed', dark);
+}
+function sizeCanvas() { canvas.width = W * Q; canvas.height = H * Q; }
+sizeCanvas();
+const reset = () => { hands = []; trails = []; shots = []; particles = []; waves = []; link.e = 0; };
+const actions = {
+  v() { tall = !tall; [W, H] = tall ? [720, 1280] : [1280, 720]; sizeCanvas(); reset(); },
+  m() { mirror = !mirror; reset(); },
+  d() { dark = !dark; },
+  f() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); },
+  h() { locked = !locked; clearTimeout(idleTimer); if (locked) document.body.classList.add('idle'); else wake(); },
+};
+ELEMENTS.forEach((e, i) => { const b = document.createElement('button'); b.textContent = e.name; b.onclick = () => setElement(i); $('elements').append(b); });
+setElement(0); syncButtons();
+for (const [id, k] of [['bTall', 'v'], ['bMirror', 'm'], ['bDark', 'd'], ['bFull', 'f'], ['bHide', 'h']]) $(id).onclick = () => { actions[k](); syncButtons(); $(id).blur(); };
+$('cams').onchange = async e => { try { await openCamera(e.target.value); reset(); } catch (err) { $('seen').textContent = lastSeenText = explain(err); } };
+addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
+addEventListener('keydown', e => {
+  if (!document.body.classList.contains('live') || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  if (actions[k]) { actions[k](); syncButtons(); } else if (ELEMENTS[+k - 1]) setElement(+k - 1);
+});
+</script>
+</body>
+</html>
