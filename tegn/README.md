@@ -6,11 +6,15 @@
 Lav et tegn foran kameraet, så siger appen ordet højt på dansk. Du lærer selv
 appen tegnene: vis et tegn tre gange, eller brug et videoklip.
 
+**Windows:** installér [Python](https://www.python.org/downloads/), og dobbeltklik på
+`tegn/start-windows.bat`. **Mac og Linux:**
+
 ```bash
-bash tegn/setup.sh        # henter håndsporingen (ca. 28 MB) første gang
+python3 tegn/start.py
 ```
 
-Åbn derefter <http://localhost:8788>.
+Første gang hentes håndsporingen (ca. 28 MB). Browseren åbner normalt selv, ellers:
+<http://localhost:8788>
 
 | Fane | Hvad |
 |------|------|

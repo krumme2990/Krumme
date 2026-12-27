@@ -46,7 +46,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-if __name__ == "__main__":
+def main():
     handler = functools.partial(Handler, directory=DIRECTORY)
     with http.server.ThreadingHTTPServer((BIND, PORT), handler) as httpd:
         print(f"Tegnsprog til tale: http://localhost:{PORT}", flush=True)
@@ -54,3 +54,7 @@ if __name__ == "__main__":
             httpd.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == "__main__":
+    main()
