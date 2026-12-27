@@ -79,4 +79,10 @@ if __name__ == "__main__":
         import server
         if os.environ.get("DISPLAY") or sys.platform in ("win32", "darwin"):
             threading.Timer(1, webbrowser.open, [f"http://localhost:{server.PORT}"]).start()
-        server.main()
+        try:
+            server.main()
+        except OSError as error:
+            print(f"Appen kunne ikke starte. Er den allerede åben? Prøv http://localhost:{server.PORT}\n({error})")
+            if getattr(sys, "frozen", False):
+                input("Tryk Enter for at lukke.")
+            sys.exit(1)
