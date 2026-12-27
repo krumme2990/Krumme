@@ -1,0 +1,103 @@
+// Kør: node --test tegn/core.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Segmenter, compare, judge, limitFor, makeFrame, mirror, pack, recognize, validSamples } from './core.js';
+
+let seed = 1;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+
+// Kunstig hånd: curl 0 = strakte fingre, 1 = knyttet.
+function hand(x, y, curl, noise) {
+  const pts = [[x, y, 0]];
+  for (let f = 0; f < 5; f++) for (let j = 1; j <= 4; j++) {
+    const len = j === 1 ? 0.2 : 0.2 + 0.07 * (j - 1) * (1 - 1.6 * curl);
+    const a = -Math.PI / 2 + (f - 2) * 0.25;
+    pts.push([x + Math.cos(a) * len, y + Math.sin(a) * len, 0]);
+  }
+  return pts.map((p) => p.map((v) => v + rnd() * noise));
+}
+const body = [[0, -0.7, 0], [0.5, 0, 0], [-0.5, 0, 0], [0.6, 0.7, 0], [-0.6, 0.7, 0]];
+const shapes = {
+  vink: (p) => [null, hand(-0.6 + 0.3 * Math.sin(p * 12), -0.3, 0, 0.012)],
+  mund: (p) => [null, hand(-0.4 + 0.35 * p, 0.6 - 1 * p, 1, 0.012)],
+  mundAaben: (p) => [null, hand(-0.4 + 0.35 * p, 0.6 - 1 * p, 0, 0.012)],
+  begge: (p) => [hand(0.6 - 0.5 * p, 0.4, 0.5, 0.012), hand(-0.6 + 0.5 * p, 0.4, 0.5, 0.012)],
+};
+const make = (name, ms = 1000) => Array.from({ length: ms / 40 }, (_, i, n = ms / 40) =>
+  ({ t: i * 40, body, hands: shapes[name](i / (n - 1)) }));
+const signs = Object.keys(shapes).map((id) => {
+  const samples = [make(id), make(id, 1200), make(id, 880)].map(pack);
+  return { id, samples, limit: limitFor(samples) };
+});
+
+test('genkender hvert tegn, også i andet tempo og spejlvendt', () => {
+  for (const id of Object.keys(shapes)) {
+    assert.equal(recognize(make(id, 1600), signs)?.sign.id, id);
+    assert.equal(recognize(mirror(make(id)), signs)?.sign.id, id);
+  }
+});
+
+test('afviser et ukendt tegn', () => {
+  const unknown = make('vink').map((f, i) => ({ ...f, hands: [hand(1.2, 0.9 - i * 0.05, 1, 0.01), null] }));
+  assert.equal(recognize(unknown, signs), null);
+});
+
+test('forklarer hvad der er galt', () => {
+  const mund = signs.find((s) => s.id === 'mund');
+  assert.equal(judge(make('mund'), mund, signs).ok, true);
+  const wrongShape = judge(make('mundAaben'), mund, signs);
+  assert.equal(wrongShape.hint, 'shape');
+  assert.equal(wrongShape.other.id, 'mundAaben');
+  const low = make('mund').map((f) => ({ ...f, hands: [null, f.hands[1].map(([x, y, z]) => [x - 0.9, y + 0.5, z])] }));
+  assert.equal(judge(low, mund, signs).hint, 'position');
+  assert.equal(judge(make('mund'), signs.find((s) => s.id === 'begge'), signs).hint, 'hands');
+});
+
+function run(seg, frames) {
+  const out = [];
+  for (const [t, f] of frames) { const s = seg.push(t, f); if (s) out.push(s); }
+  return out;
+}
+const stream = (...parts) => {
+  let t = 1000; const out = [];
+  for (const part of parts) for (const f of part) { out.push([t, f && { ...f, t }]); t += 40; }
+  return out;
+};
+const rest = Array(20).fill({ body, hands: [null, null] });
+
+test('finder to tegn adskilt af hvile', () => {
+  const got = run(new Segmenter(), stream(rest, make('mund'), rest, make('vink'), rest));
+  assert.deepEqual(got.map((s) => recognize(s, signs)?.sign.id), ['mund', 'vink']);
+});
+
+test('afslutter når hånden holdes stille, og giver ikke tegnet to gange', () => {
+  const hold = Array(50).fill(0).map(() => ({ body, hands: shapes.mund(1) }));
+  const got = run(new Segmenter({ needRest: true }), stream(rest, make('mund'), hold, rest));
+  assert.equal(got.length, 1);
+  assert.equal(recognize(got[0], signs)?.sign.id, 'mund');
+});
+
+test('afstand til kameraet er ligegyldig', () => {
+  const shot = (scale) => {
+    const p = (x, y) => ({ x: (0.5 + x * scale), y: 0.5 + y * scale, z: 0 });
+    const pose = Array(33).fill(0).map(() => p(0, 0));
+    pose[11] = p(0.5, 0); pose[12] = p(-0.5, 0); pose[15] = p(0.6, 1); pose[16] = p(-0.4, 0.1);
+    return makeFrame(0, [hand(-0.4, 0, 0, 0).map(([x, y]) => p(x, y))], pose, 1);
+  };
+  const near = shot(0.4), far = shot(0.15);
+  assert.ok(near.hands[1] && !near.hands[0]);
+  assert.ok(Math.abs(near.hands[1][8][1] - far.hands[1][8][1]) < 1e-9);
+  assert.equal(makeFrame(0, [], null, 1), null);
+});
+
+test('import-tjek afviser ødelagte data', () => {
+  assert.ok(validSamples([pack(make('vink'))]));
+  assert.ok(!validSamples([]));
+  assert.ok(!validSamples([[{ t: 0 }]]));
+  const bad = pack(make('vink')); bad[3].hands[1][0][0] = 'x';
+  assert.ok(!validSamples([bad]));
+});
+
+test('pakkede tegn ligner originalen', () => {
+  assert.ok(compare(make('vink'), pack(make('vink'))).distance < 0.15);
+});
