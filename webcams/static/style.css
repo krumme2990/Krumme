@@ -7,7 +7,8 @@ header { padding:20px 20px 14px; border-bottom:1px solid var(--line); }
 h1 { font-size:22px; margin:0 0 4px; }
 header p { margin:0 0 12px; color:var(--mute); }
 label { display:flex; gap:8px; align-items:center; min-height:32px; cursor:pointer; }
-#list h2 { font-size:15px; margin:18px 20px 4px; }
+#list { padding:8px 0; }
+.empty { margin:12px 20px; color:var(--mute); }
 .cam { display:grid; grid-template-columns:14px 1fr; gap:12px; width:100%; padding:11px 20px; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; }
 .cam:hover { background:#eff4f5; }
 .cam small { display:block; color:var(--mute); font-size:14px; }

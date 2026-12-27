@@ -1,7 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const LABEL = { online: 'Sender nu', offline: 'Offline', ukendt: 'Status ukendt', venter: 'Tjekker …' };
-const AREAS = { helsingor: 'I Helsingør Kommune', naerhed: 'Tæt på' };
 
 const map = L.map('map');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -28,19 +27,16 @@ function render() {
     m.setIcon(L.divIcon({ className: 'pin ' + stateOf(c), iconSize: [24, 24] }));
     if (show) m.addTo(map); else m.remove();
   }
-  $('list').replaceChildren(...Object.entries(AREAS).flatMap(([key, title]) => {
-    const group = visible.filter(c => c.omraade === key);
-    const rows = group.map(c => {
-      const b = el('button', 'cam ' + stateOf(c)), t = el('span', '', c.navn);
-      b.type = 'button';
-      t.append(el('small', '', `${LABEL[stateOf(c)]} · ${c.sted}`));
-      b.append(el('span', 'dot'), t);
-      b.onclick = () => openCam(c);
-      return b;
-    });
-    if (!rows.length) rows.push(el('p', 'cam', 'Ingen sender lige nu.'));
-    return [el('h2', '', title), ...rows];
-  }));
+  const rows = visible.map(c => {
+    const b = el('button', 'cam ' + stateOf(c)), t = el('span', '', c.navn);
+    b.type = 'button';
+    t.append(el('small', '', `${LABEL[stateOf(c)]} · ${c.sted}`));
+    b.append(el('span', 'dot'), t);
+    b.onclick = () => openCam(c);
+    return b;
+  });
+  if (!rows.length) rows.push(el('p', 'empty', 'Ingen kameraer sender lige nu.'));
+  $('list').replaceChildren(...rows);
   if (Object.keys(status).length) {
     $('summary').textContent = `${cams.filter(c => stateOf(c) === 'online').length} af ${cams.length} kameraer sender nu.`;
   }

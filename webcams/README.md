@@ -1,6 +1,6 @@
 # Webcams i Helsingør
 
-Kort over offentligt tilgængelige webcams i Helsingør og omegn. Tryk på et kamera på kortet eller i listen for at se det. Kræver kun Python 3.
+Kort over offentligt tilgængelige webcams i Helsingør Kommune. Tryk på et kamera på kortet eller i listen for at se det. Kræver kun Python 3.
 
 ```bash
 cd webcams
