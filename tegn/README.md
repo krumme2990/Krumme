@@ -1,10 +1,10 @@
 # Tegnsprog til tale
 
-> **Tidlig version.** Hele forløbet er testet i Chromium med en konstrueret
-> testvideo og to tegn, men endnu ikke med rigtigt tegnsprog eller på en telefon.
+> **Tidlig version.** 15 af de 18 tegn er tjekket mod videoer af rigtigt dansk
+> tegnsprog. Appen er endnu ikke afprøvet af en underviser.
 
 Lav et tegn foran kameraet, så siger appen ordet højt på dansk. Appen
-lærer dig de første tre tegn. Flere tilføjer du ved at vise dem tre gange eller
+lærer dig 18 tegn. Flere tilføjer du ved at vise dem tre gange eller
 bruge et videoklip.
 
 **Windows:** installér [Python](https://www.python.org/downloads/), og dobbeltklik på
@@ -20,7 +20,7 @@ Første gang hentes håndsporingen (ca. 28 MB). Browseren åbner normalt selv, e
 | Fane | Hvad |
 |------|------|
 | **Oversæt** | Lav tegn. Hvert ord siges højt og samles til en sætning. |
-| **Lektion** | Fem lektioner. Lektion 1 har figurer og kameratjek; resten (15 tegn og håndalfabetet) linker til heftet og ordbogens videoer. |
+| **Lektion** | Fem lektioner med 18 tegn. En figur viser tegnet, og kameraet tjekker dig. |
 | **Se tegn** | Bladr gennem dine tegn som korte videoer. |
 | **Øv** | Få et ord, lav tegnet, og få at vide om hånd, placering eller antal hænder er forkert. |
 | **Mine tegn** | Tilføj tegn med kamera eller videofil, og gem en kopi. |
@@ -41,7 +41,7 @@ så serveren kan godt være en Raspberry Pi.
 - Den oversætter **enkelte tegn, ikke fuldt tegnsprog**. Dansk tegnsprog har sin
   egen grammatik med mimik, mundstillinger og brug af rummet, og det ser appen
   ikke. Brug den ikke i stedet for en tolk.
-- Den kan kun tre tegn fra start: jeg, du og han/hun. Flere finder du i
+- Den kan 18 tegn fra start. Flere finder du i
   [Ordbog over Dansk Tegnsprog](https://www.tegnsprog.dk) og optager selv.
 - Meget ens tegn kan forveksles. Optag flere eksempler med "Flere".
 

@@ -72,6 +72,4 @@ a{color:var(--accent)}
 .how{display:flex;gap:12px;align-items:center;margin:0 0 12px}
 #how-figure{flex:0 0 150px;height:150px;background:#05070a;border-radius:12px}
 #how-text{margin:0;font-size:15px}
-.next-lesson{margin-top:34px}
-details{border:1px solid var(--line);border-radius:14px;margin:12px 0;padding:0 12px}
-summary{padding:14px 4px;font-weight:600;cursor:pointer}
+.lesson-head{width:100%;text-align:left;margin:6px 0;white-space:pre-wrap}

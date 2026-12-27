@@ -4,7 +4,7 @@
 // 1 enhed = skulderbredden. Så er det ligegyldigt, hvor langt man står fra kameraet.
 
 const SAMPLES = 20;          // frames et tegn omregnes til før sammenligning
-const REST_Y = 1.35;         // hænder længere nede end dette er i hvile
+const REST_Y = 0.95;         // hænder længere nede end dette (ved bæltet) er i hvile
 const Z_WEIGHT = 0.4;        // dybden er kun et skøn fra ét kamera
 const POS_WEIGHT = 0.8;
 const MISSING_HAND = 1;
@@ -184,7 +184,7 @@ export function judge(segment, target, signs, tolerance = 1) {
   if (mine.distance <= target.limit * tolerance && ranked[0] === mine) return { ok: true };
   const other = ranked[0] !== mine && ranked[0].distance <= ranked[0].sign.limit * tolerance ? ranked[0].sign : null;
   const hint = mine.hint || (mine.missing > 0.25 ? 'hands' : mine.pos > mine.shape ? 'position' : 'shape');
-  return { ok: false, hint, other };
+  return { ok: false, hint, other, text: mine.text };
 }
 
 /** Er hånden flyttet væk fra det sted, hvor sidste tegn blev holdt? */
@@ -222,7 +222,7 @@ export class Segmenter {
     }
     if (active) this.frames.push(frame);
     if (lost) return this.finish(0, true);
-    if (active && this.frames.length >= 6 && t - this.frames[0].t > this.stillMs && this.isStill(t)) return this.finish(this.stillMs - 150, false);
+    if (active && this.frames.length >= 6 && t - this.frames[0].t > this.stillMs && this.isStill(t)) return this.finish(this.stillMs - 400, false);
     if (t - this.frames[0].t > this.maxMs) return this.finish(0, false);
     return null;
   }

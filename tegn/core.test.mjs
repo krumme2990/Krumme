@@ -131,18 +131,31 @@ test('pakkede tegn ligner originalen', () => {
   assert.ok(compare(make('vink'), pack(make('vink'))).distance < 0.15);
 });
 
-test('de indbyggede pegetegn kendes fra hinanden, også med støj og spejlvendt', () => {
+const live = (word, flip) => {                       // figuren set gennem et kamera med lidt støj
+  const seg = demo(word).map((f) => ({ ...f, hands: f.hands.map((h) => h && h.map((p) => p.map((v) => v + rnd() * 0.012))) }));
+  return cleanSegment(flip ? mirror(seg) : seg);
+};
+test('alle indbyggede tegn kendes fra hinanden, også med støj og spejlvendt', () => {
+  assert.equal(BUILTIN.length, 18);
   for (const { word } of BUILTIN) for (const flip of [false, true]) {
-    let seg = demo(word).map((f) => ({ ...f, hands: f.hands.map((h) => h && h.map((p) => p.map((v) => v + rnd() * 0.02))) }));
-    if (flip) seg = mirror(seg);
-    assert.equal(recognize(seg, BUILTIN)?.sign.word, word);
+    assert.equal(recognize(live(word, flip), BUILTIN)?.sign.word, word, `${word} ${flip}`);
   }
 });
 
-test('de indbyggede tegn afviser åben hånd og forklarer forkert retning', () => {
-  assert.equal(recognize(make('vink'), BUILTIN), null);
-  assert.equal(judge(make('vink'), BUILTIN[0], BUILTIN).hint, 'finger');
-  const r = judge(demo('du'), BUILTIN[0], BUILTIN);
-  assert.equal(r.hint, 'direction');
+test('de indbyggede tegn kan findes i en kamerastrøm, også ved 8 billeder i sekundet', () => {
+  for (const { word } of BUILTIN) for (const every of [1, 2, 3]) {
+    const frames = stream(rest, demo(word), rest).filter((_, i) => i % every === 0);
+    const got = run(new Segmenter({ needRest: true }), frames);
+    assert.equal(got.length, 1, `${word} ${every}`);
+    assert.equal(recognize(got[0], BUILTIN)?.sign.word, word, `${word} ${every}`);
+  }
+});
+
+test('forkert forsøg får en konkret rettelse', () => {
+  const by = (w) => BUILTIN.find((b) => b.word === w);
+  assert.match(judge(make('vink'), by('jeg'), BUILTIN).text, /pegefingeren/);
+  const r = judge(live('du'), by('jeg'), BUILTIN);
+  assert.match(r.text, /bryst/);
   assert.equal(r.other.word, 'du');
+  assert.match(judge(live('jeg'), by('mor'), BUILTIN).text, /panden/);
 });

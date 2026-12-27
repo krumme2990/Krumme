@@ -1,7 +1,7 @@
 import { Segmenter, cleanSegment, isActive, judge, limitFor, pack, recognize, usable, validSamples } from './core.js';
 import { deleteSign, loadSigns, saveSign } from './store.js';
 import { BUILTIN } from './builtin.js';
-import { ALPHABET, LESSONS, QUESTION, QUIZ, SIGNS } from './lesson.js';
+import { ALPHABET, LESSONS, QUESTION, QUIZ } from './lesson.js';
 import { detect, loadModels, readClip } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -162,43 +162,33 @@ function figure(c, f) {
 }
 
 // ---------- Lektion ----------
-let lessonPlayers = [];
+let lessonPlayers = [], openLesson = 0;
 function clearLesson() { lessonPlayers.forEach((p) => p.free()); lessonPlayers = []; }
 function renderLesson() {
   clearLesson();
   const part = (label, text) => el('p', {}, el('b', { textContent: `${label}: ` }), text);
+  const source = (x, text) => el('p', {}, el('a', { href: x.link, target: '_blank', rel: 'noopener noreferrer', textContent: `👀 ${text}` }));
   const box = (title, x, ...more) => el('article', { className: 'box' }, el('h2', { textContent: title }),
     part('✋ Hånd', x.hand), part('🙂 Ansigt og krop', x.face), ...more);
-  $('lesson').replaceChildren(
-    ...SIGNS.map((x) => {
-      const sign = signs.find((s) => s.word === x.word), demo = player(BUILTIN.find((s) => s.word === x.word));
-      lessonPlayers.push(demo);
-      demo.play();
-      return box(`${sign.right ? '✅ ' : ''}${x.word}`, x, el('div', { className: 'figure' }, demo.node), el('div', { className: 'row' },
+  const card = (x) => {
+    const sign = signs.find((s) => s.word.toLowerCase() === x.word), demo = player(BUILTIN.find((s) => s.word === x.word));
+    lessonPlayers.push(demo);
+    demo.play();
+    return box(`${sign.right ? '✅ ' : ''}${x.word}`, x, el('div', { className: 'figure' }, demo.node), source(x, x.see),
+      el('div', { className: 'row' },
         el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
-        el('button', {
-          className: 'primary', textContent: '🎯 Prøv selv',
-          onclick: () => { target = sign; show('practice'); },
-        })));
-    }),
-    box('Sådan stiller du et ja/nej-spørgsmål', QUESTION));
-  const source = (link, text) => el('p', {}, el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', textContent: text }));
-  const learn = (x) => {
-    const mine = own.find((s) => s.word.toLowerCase() === x.word);
-    return box(`${mine?.right ? '✅ ' : ''}${x.word}`, x, source(x.link, `👀 ${x.see}`),
-    el('div', { className: 'row' },
-      el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
-      el('button', {
-        className: 'primary', textContent: mine ? '🎯 Øv tegnet' : '🎥 Jeg kan det: optag',
-        onclick: () => { if (mine) { target = mine; show('practice'); } else record(x.word); },
-      })));
+        el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => { target = sign; show('practice'); } })));
   };
-  const opened = [...document.querySelectorAll('#more-lessons details')].map((d) => d.open);
-  $('more-lessons').replaceChildren(...LESSONS.map((l, i) => el('details', { open: !!opened[i] },
-    el('summary', { textContent: l.title }),
-    ...l.signs.map(learn),
-    ...(l.alphabet ? [box('Stav dit navn', ALPHABET, source(ALPHABET.link, '👀 Se håndalfabetet'))] : []),
-    ...(l.note ? [el('p', { className: 'dim', textContent: l.note })] : []))));
+  $('lesson').replaceChildren(...LESSONS.map((l, i) => {
+    const done = l.signs.filter((x) => signs.find((s) => s.word.toLowerCase() === x.word).right).length;
+    const head = el('button', {
+      className: 'lesson-head', textContent: `${i === openLesson ? '▾' : '▸'} ${l.title}  (${done}/${l.signs.length})`,
+      onclick: () => { openLesson = openLesson === i ? -1 : i; renderLesson(); },
+    });
+    head.setAttribute('aria-expanded', i === openLesson);
+    return el('section', {}, head, ...(i === openLesson ? l.signs.map(card) : []),
+      ...(i === openLesson && l.question ? [box('Sådan stiller du et ja/nej-spørgsmål', QUESTION)] : []));
+  }), box('Håndalfabetet', ALPHABET, source(ALPHABET, 'Se alle bogstaverne')));
   $('quiz').replaceChildren(...QUIZ.map((x) => {
     const reply = el('p', { role: 'status' });
     const buttons = x.a.map((text, i) => el('button', {
@@ -267,14 +257,13 @@ function showTarget() {
   say(target?.how || '', $('how-text'));
   howPlayer?.play();
   $('peek').hidden = !!howPlayer;
-  say(target ? 'Lav tegnet, og sænk så hænderne.' : 'Tilføj et tegn under "Mine tegn".', $('feedback'));
+  say(target ? 'Lav tegnet roligt, hold slutstillingen et øjeblik, og sænk så hænderne.' : 'Tilføj et tegn under "Mine tegn".', $('feedback'));
   $('peek').disabled = $('next').disabled = !target;
   mark('');
   segmenter.current = new Segmenter({ needRest: true });
 }
 const HINTS = {
-  finger: 'Stræk pegefingeren, og fold de andre fingre.',
-  direction: 'Fingeren peger ikke det rigtige sted hen. Kig på figuren.',
+
   hands: 'Tjek hvor mange hænder tegnet bruger.',
   position: 'Kig på, hvor hånden er, og hvordan den bevæger sig.',
   shape: 'Kig på fingrene: håndformen passer ikke helt.',
@@ -293,12 +282,18 @@ function startPractice() {
       speak(target.word);
     } else {
       target.wrong++;
-      say(result.other ? `Det ligner mere "${result.other.word}". ${HINTS[result.hint]}` : `Ikke helt. ${HINTS[result.hint]}`, $('feedback'));
+      say(`${result.other ? `Det ligner mere "${result.other.word}".` : 'Ikke helt.'} ${result.text || HINTS[result.hint]}`, $('feedback'));
     }
     save(target);
   });
 }
-$('next').onclick = () => { nextTarget(); showTarget(); };
+$('next').onclick = () => {
+  // Følg lektionen, så længe den ikke er gennemført; derefter blandes ordene.
+  const i = LESSONS.findIndex((l) => l.signs.some((x) => x.word === target.word.toLowerCase()));
+  const left = i < 0 ? [] : LESSONS[i].signs.map((x) => signs.find((s) => s.word.toLowerCase() === x.word)).filter((s) => s !== target && !s.right);
+  if (left.length) [target] = left; else nextTarget();
+  showTarget();
+};
 let peekPlayer = null;
 $('peek').onclick = () => {
   say(target.word, $('peek-title'));
