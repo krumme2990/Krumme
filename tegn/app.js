@@ -1,7 +1,9 @@
 import { Segmenter, cleanSegment, isActive, judge, limitFor, pack, recognize, usable, validSamples } from './core.js';
 import { deleteSign, loadSigns, saveSign } from './store.js';
 import { BUILTIN } from './builtin.js';
-import { ALPHABET, LESSONS, QUESTION, QUIZ } from './lesson.js';
+import { LETTERS } from './alphabet.js';
+import { figurePlayer } from './figure.js';
+import { LESSONS, QUESTION } from './lesson.js';
 import { detect, loadModels, readClip } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -122,84 +124,88 @@ function player(sign) {
     v.addEventListener('timeupdate', () => { if (to && (v.currentTime >= to || v.currentTime < from - 0.3)) toStart(); });
     return { node: v, play: () => v.play().catch(() => {}), pause: () => v.pause(), free: () => { v.pause(); URL.revokeObjectURL(url); } };
   }
-  const c = el('canvas', { width: 600, height: 600 });
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', `Animeret figur der viser tegnet for ${sign.word}`);
-  const frames = sign.samples[0], span = Math.max(300, frames[frames.length - 1].t);
-  let raf = 0, start = 0;
-  const draw = (now) => {
-    start ||= now;
-    const t = Math.min(span, (now - start) % (span + 700));
-    figure(c, frames.reduce((a, f) => (Math.abs(f.t - t) < Math.abs(a.t - t) ? f : a)));
-    raf = requestAnimationFrame(draw);
-  };
-  figure(c, frames[0]);
-  const pause = () => { cancelAnimationFrame(raf); raf = 0; };
-  return { node: c, play: () => { if (!raf) { start = 0; raf = requestAnimationFrame(draw); } }, pause, free: pause };
-}
-function figure(c, f) {
-  const g = c.getContext('2d'), s = 185;
-  const p = ([x, y]) => [300 - x * s, 260 + y * s];       // spejlvendt, som i et spejl
-  g.clearRect(0, 0, 600, 600);
-  g.lineCap = g.lineJoin = 'round';
-  const line = (pts, color, w) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...p(q)) : g.moveTo(...p(q)))); g.stroke(); };
-  const dot = (q, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(...p(q), r, 0, 7); g.fill(); };
-  const [nose, ls, rs, le, re] = f.body;
-  g.fillStyle = '#2b3340';
-  g.beginPath(); g.ellipse(...p(nose), 58, 74, 0, 0, 7); g.fill();
-  for (const side of [-0.11, 0.11]) dot([nose[0] + side, nose[1] - 0.05], 7, '#9aa7b4');
-  line([ls, rs, [rs[0] * 0.8, 1.7], [ls[0] * 0.8, 1.7], ls], '#2b3340', 34);
-  [[ls, le, f.hands[0]], [rs, re, f.hands[1]]].forEach(([a, b, h]) => {
-    if (!h) return;
-    line([a, b, h[0]], '#46536a', 26);
-    for (const [i, j] of LINKS) line([h[i], h[j]], '#f0b429', 9);
-    if (h[8][2] < h[5][2] - 0.15) {                       // fingeren peger ud mod dig
-      g.strokeStyle = '#7ee787'; g.lineWidth = 6;
-      for (const r of [26, 44]) { g.beginPath(); g.arc(...p(h[8]), r, 0, 7); g.stroke(); }
-      dot(h[8], 14, '#7ee787');
-    }
-  });
+  return figurePlayer(sign);
 }
 
 // ---------- Lektion ----------
-let lessonPlayers = [], openLesson = 0;
-function clearLesson() { lessonPlayers.forEach((p) => p.free()); lessonPlayers = []; }
+const byWord = (word) => BUILTIN.find((s) => s.word === word);
+const explain = (sign) => speak(`${sign.word}. ${sign.how} ${sign.face}`);
+let lessonPlayers = [], quizPlayer = null, openLesson = 0, letter = LETTERS[0], queue = [];
+function clearLesson() { lessonPlayers.forEach((p) => p.free()); lessonPlayers = []; quizPlayer?.free(); quizPlayer = null; }
+const practise = (sign, list = []) => { target = sign; queue = list; show('practice'); };
+function stage(p) { lessonPlayers.push(p); p.play(); return el('div', { className: 'figure' }, p.node); }
+const card = (sign) => el('article', { className: 'box' },
+  el('h2', { textContent: `${sign.right ? '✅ ' : ''}${sign.word}` }), stage(figurePlayer(sign)),
+  el('div', { className: 'row' },
+    el('button', { textContent: '🔊 Forklar', onclick: () => explain(sign) }),
+    el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => practise(sign) })));
+
+function questionBox() {
+  return el('article', { className: 'box' }, el('h2', { textContent: 'Fortæller eller spørger? Se på ansigtet' }),
+    ...QUESTION.map((q) => el('div', {}, el('b', { textContent: `Du: ${q.title}` }),
+      stage(figurePlayer({ ...byWord('du'), captions: [], face: q.text }, { mood: q.mood })))),
+    el('div', { className: 'row' },
+      el('button', { textContent: '🔊 Forklar', onclick: () => speak(QUESTION.map((q) => q.text).join(' ')) }),
+      el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => practise(byWord('du')) })));
+}
+function alphabetBox() {
+  const name = el('input', { maxLength: 30, autocomplete: 'off', placeholder: 'Skriv dit navn', ariaLabel: 'Navn du vil stave' });
+  return [el('div', { className: 'letters' }, ...LETTERS.map((l) => el('button', {
+    textContent: l.word, className: `${l === letter ? 'chosen' : ''} ${l.right ? 'right' : ''}`, onclick: () => { letter = l; renderLesson(); } }))),
+  card(letter),
+  el('form', {
+    className: 'box', onsubmit: (e) => {
+      e.preventDefault();
+      const list = [...name.value.toUpperCase()].map((c) => LETTERS.find((l) => l.word === c)).filter(Boolean);
+      if (list.length) practise(list[0], list);
+    } }, el('h2', { textContent: 'Stav dit navn' }), name, el('div', { className: 'row' }, el('button', { className: 'primary', textContent: '🎯 Stav det med hånden' })))];
+}
 function renderLesson() {
   clearLesson();
-  const part = (label, text) => el('p', {}, el('b', { textContent: `${label}: ` }), text);
-  const source = (x, text) => el('p', {}, el('a', { href: x.link, target: '_blank', rel: 'noopener noreferrer', textContent: `👀 ${text}` }));
-  const box = (title, x, ...more) => el('article', { className: 'box' }, el('h2', { textContent: title }),
-    part('✋ Hånd', x.hand), part('🙂 Ansigt og krop', x.face), ...more);
-  const card = (x) => {
-    const sign = signs.find((s) => s.word.toLowerCase() === x.word), demo = player(BUILTIN.find((s) => s.word === x.word));
-    lessonPlayers.push(demo);
-    demo.play();
-    return box(`${sign.right ? '✅ ' : ''}${x.word}`, x, el('div', { className: 'figure' }, demo.node), source(x, x.see),
-      el('div', { className: 'row' },
-        el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
-        el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => { target = sign; show('practice'); } })));
-  };
-  $('lesson').replaceChildren(...LESSONS.map((l, i) => {
-    const done = l.signs.filter((x) => signs.find((s) => s.word.toLowerCase() === x.word).right).length;
+  const parts = [...LESSONS.map((l) => ({ title: l.title, signs: l.signs.map((x) => byWord(x.word)), body: (list) => [...list.map(card), ...(l.question ? [questionBox()] : [])] })),
+    { title: 'Håndalfabetet', signs: LETTERS, body: alphabetBox }];
+  $('lesson').replaceChildren(...parts.map((l, i) => {
     const head = el('button', {
-      className: 'lesson-head', textContent: `${i === openLesson ? '▾' : '▸'} ${l.title}  (${done}/${l.signs.length})`,
+      className: 'lesson-head', textContent: `${i === openLesson ? '▾' : '▸'} ${l.title}  (${l.signs.filter((s) => s.right).length}/${l.signs.length})`,
       onclick: () => { openLesson = openLesson === i ? -1 : i; renderLesson(); },
     });
     head.setAttribute('aria-expanded', i === openLesson);
-    return el('section', {}, head, ...(i === openLesson ? l.signs.map(card) : []),
-      ...(i === openLesson && l.question ? [box('Sådan stiller du et ja/nej-spørgsmål', QUESTION)] : []));
-  }), box('Håndalfabetet', ALPHABET, source(ALPHABET, 'Se alle bogstaverne')));
-  $('quiz').replaceChildren(...QUIZ.map((x) => {
-    const reply = el('p', { role: 'status' });
-    const buttons = x.a.map((text, i) => el('button', {
-      textContent: text,
-      onclick: () => {
-        buttons.forEach((b, k) => { b.className = k === i ? (i === x.right ? 'right' : 'wrong') : ''; });
-        say(i === x.right ? `✅ Rigtigt! ${x.why}` : 'Ikke helt. Prøv igen.', reply);
-      },
-    }));
-    return el('article', { className: 'box' }, el('b', { textContent: x.q }), el('div', { className: 'row answers' }, ...buttons), reply);
+    return el('section', {}, head, ...(i === openLesson ? l.body(l.signs) : []));
   }));
+  renderQuiz();
+}
+
+// Quizzen viser figuren, og man svarer på, hvad den siger.
+const shuffle = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+let lastQuiz = null;
+function renderQuiz() {
+  quizPlayer?.free();
+  const kind = Math.random(), reply = el('p', { role: 'status', className: 'feedback' });
+  let ask, answer, options, sign, mood;
+  if (kind < 0.15) {
+    const q = QUESTION[Math.random() < 0.5 ? 0 : 1];
+    ask = 'Se på ansigtet. Fortæller eller spørger figuren?';
+    [answer, options, sign, mood] = [q.title, QUESTION.map((x) => x.title), byWord('du'), q.mood];
+  } else {
+    const pool = kind < 0.7 ? BUILTIN : LETTERS;
+    const list = shuffle(pool.filter((s) => s !== lastQuiz)).slice(0, 3);
+    [sign] = list;
+    ask = pool === BUILTIN ? 'Hvad siger figuren?' : 'Hvilket bogstav viser figuren?';
+    [answer, options] = [sign.word, shuffle(list.map((s) => s.word))];
+  }
+  lastQuiz = sign;
+  quizPlayer = figurePlayer(sign, { quiet: true, mood });
+  quizPlayer.play();
+  const buttons = options.map((text) => el('button', {
+    textContent: text,
+    onclick: (e) => {
+      e.currentTarget.className = text === answer ? 'right' : 'wrong';
+      say(text === answer ? '✅ Rigtigt!' : 'Ikke helt. Se figuren igen, og prøv et andet svar.', reply);
+      if (text === answer) { buttons.forEach((b) => { b.disabled = true; }); speak(answer); }
+    },
+  }));
+  $('quiz').replaceChildren(el('article', { className: 'box' }, el('b', { textContent: ask }), el('div', { className: 'figure' }, quizPlayer.node),
+    el('div', { className: 'row' }, ...buttons), reply, el('div', { className: 'row' }, el('button', { className: 'primary', textContent: 'Næste spørgsmål →', onclick: renderQuiz }))));
 }
 
 // ---------- Se tegn ----------
@@ -220,13 +226,13 @@ function renderLearn() {
       if (e.isIntersecting) p.play(); else p.pause();
     }
   }, { root: feed, threshold: 0.6 });
-  for (const sign of signs) {
+  for (const sign of [...signs, ...LETTERS]) {
     const p = player(sign);
     const card = el('article', { className: 'card' }, p.node, el('div', { className: 'caption' }, el('div', {},
       el('h1', { textContent: sign.word }),
       el('div', { className: 'row' },
         el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(sign.word) }),
-        el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => { target = sign; show('practice'); } })))));
+        el('button', { className: 'primary', textContent: '🎯 Prøv selv', onclick: () => practise(sign) })))));
     players.push({ ...p, card });
     feed.append(card);
     watcher.observe(card);
@@ -242,23 +248,25 @@ function clearLearn() {
 // ---------- Øv ----------
 let target = null, howPlayer = null;
 const score = (s) => (s.right + 1) / (s.right + s.wrong + 2);
+// Øvelser bruger altid figurens tegn; egne optagelser bruges kun for ord, figuren ikke kan.
+const practiceSigns = () => [...BUILTIN, ...own.filter((s) => !byWord(s.word.toLowerCase()))];
+const poolFor = (sign) => (sign?.letter ? LETTERS : practiceSigns());
 function nextTarget() {
-  const pool = signs.length > 1 ? signs.filter((s) => s !== target) : signs;
+  const pool = poolFor(target).filter((s) => s !== target);
   const weights = pool.map((s) => 1.15 - score(s));       // de svære kommer oftest
   let r = Math.random() * weights.reduce((a, b) => a + b, 0);
   target = pool.find((_, i) => (r -= weights[i]) <= 0) || pool[pool.length - 1];
 }
 function showTarget() {
-  say(target ? target.word : 'Ingen tegn endnu', $('target'));
+  say(`${target.letter ? 'Bogstavet ' : ''}${target.word}`, $('target'));
+  say(queue.length ? `Stav: ${queue.map((l) => (l === queue[0] ? `[${l.word}]` : l.word)).join(' ')}` : 'Gør som figuren', $('task'));
   howPlayer?.free();
-  howPlayer = target?.how ? player(target) : null;
+  howPlayer = target.how ? player(target) : null;
   $('how').hidden = !howPlayer;
   $('how-figure').replaceChildren(...(howPlayer ? [howPlayer.node] : []));
-  say(target?.how || '', $('how-text'));
   howPlayer?.play();
   $('peek').hidden = !!howPlayer;
-  say(target ? 'Lav tegnet roligt, hold slutstillingen et øjeblik, og sænk så hænderne.' : 'Tilføj et tegn under "Mine tegn".', $('feedback'));
-  $('peek').disabled = $('next').disabled = !target;
+  say('Lav tegnet roligt, hold slutstillingen et øjeblik, og sænk så hænderne.', $('feedback'));
   mark('');
   segmenter.current = new Segmenter({ needRest: true });
 }
@@ -269,12 +277,11 @@ const HINTS = {
   shape: 'Kig på fingrene: håndformen passer ikke helt.',
 };
 function startPractice() {
-  if (!signs.includes(target)) { target = null; if (signs.length) nextTarget(); }
+  if (!poolFor(target).includes(target)) { target = null; queue = []; nextTarget(); }
   showTarget();
-  if (!target) return;
   startCamera(document.querySelector('#view-practice .cam-slot'), (seg) => {
     if (!seg || $('peeker').open) return;
-    const result = judge(seg, target, signs, tolerance);
+    const result = judge(seg, target, poolFor(target), tolerance);
     mark(result.ok ? 'ok' : 'bad');
     if (result.ok) {
       target.right++;
@@ -288,10 +295,12 @@ function startPractice() {
   });
 }
 $('next').onclick = () => {
-  // Følg lektionen, så længe den ikke er gennemført; derefter blandes ordene.
-  const i = LESSONS.findIndex((l) => l.signs.some((x) => x.word === target.word.toLowerCase()));
-  const left = i < 0 ? [] : LESSONS[i].signs.map((x) => signs.find((s) => s.word.toLowerCase() === x.word)).filter((s) => s !== target && !s.right);
-  if (left.length) [target] = left; else nextTarget();
+  // Følg navnet eller lektionen til ende; derefter blandes tegnene.
+  const lesson = target.letter ? LETTERS : LESSONS.find((l) => l.signs.some((x) => x.word === target.word))?.signs.map((x) => byWord(x.word));
+  const left = (lesson || []).filter((s) => s !== target && !s.right);
+  const spelling = queue.length;
+  queue = queue.slice(1);
+  if (queue.length) [target] = queue; else if (left.length && !spelling) [target] = left; else nextTarget();
   showTarget();
 };
 let peekPlayer = null;
@@ -331,7 +340,15 @@ $('clear').onclick = () => { sentence = []; renderSentence(); };
 $('say').onclick = () => speak(sentence.join(' '));
 
 // ---------- Mine tegn ----------
-const save = async (sign) => sign.builtin || saveSign(sign).catch((e) => alert(`Tegnet kunne ikke gemmes: ${e?.message || 'lageret er fuldt'}`));
+const save = async (sign) => (sign.builtin ? saveProgress() : saveSign(sign).catch((e) => alert(`Tegnet kunne ikke gemmes: ${e?.message || 'lageret er fuldt'}`)));
+function saveProgress() {
+  const done = [...BUILTIN, ...LETTERS].filter((s) => s.right + s.wrong).map((s) => [s.id, [s.right, s.wrong]]);
+  try { localStorage.setItem('progress', JSON.stringify(Object.fromEntries(done))); } catch { /* fremgangen er kun til pynt */ }
+}
+try {
+  const done = JSON.parse(localStorage.getItem('progress')) || {};
+  for (const s of [...BUILTIN, ...LETTERS]) if (Array.isArray(done[s.id])) [s.right, s.wrong] = done[s.id].map((n) => Number(n) || 0);
+} catch { /* start forfra */ }
 const cleanWord = () => $('word').value.trim().replace(/\s+/g, ' ');
 
 async function addSamples(word, samples, clip) {

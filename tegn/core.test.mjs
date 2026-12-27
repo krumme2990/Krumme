@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Segmenter, cleanSegment, compare, judge, limitFor, makeFrame, mirror, pack, recognize, validSamples } from './core.js';
+import { LETTERS } from './alphabet.js';
 import { BUILTIN, demo } from './builtin.js';
 
 let seed = 1;
@@ -158,4 +159,25 @@ test('forkert forsøg får en konkret rettelse', () => {
   assert.match(r.text, /bryst/);
   assert.equal(r.other.word, 'du');
   assert.match(judge(live('jeg'), by('mor'), BUILTIN).text, /panden/);
+});
+
+const MOVES = { J: 'I', Z: 'X', Ø: 'O', Å: 'A' };          // samme håndform, men med bevægelse
+test('hvert bogstav kendes fra de andre, også med støj, spejlvendt og ved få billeder', () => {
+  assert.equal(LETTERS.map((l) => l.word).join(''), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ');
+  for (const l of LETTERS) for (const flip of [false, true]) for (const every of [1, 3]) {
+    const noisy = l.samples[0].map((f) => ({ ...f, hands: f.hands.map((h) => h && h.map((p) => p.map((v) => v + rnd() * 0.006))) }));
+    const got = run(new Segmenter({ needRest: true }), stream(rest, flip ? mirror(noisy) : noisy, rest).filter((_, i) => i % every === 0));
+    assert.equal(got.length, 1, `${l.word} ${every}`);
+    const hits = LETTERS.filter((x) => x.check(got[0]).distance < 1).map((x) => x.word);
+    assert.deepEqual(hits.sort(), [l.word, MOVES[l.word]].filter(Boolean).sort(), `${l.word} ${flip} ${every}`);
+  }
+});
+
+test('bogstaver med bevægelse kræver bevægelsen', () => {
+  for (const [moving, still] of Object.entries(MOVES)) {
+    const target = LETTERS.find((l) => l.word === moving), seg = cleanSegment(LETTERS.find((l) => l.word === still).samples[0]);
+    const result = judge(seg, target, LETTERS);
+    assert.equal(result.ok, false, moving);
+    assert.ok(result.text.length > 10, moving);
+  }
 });

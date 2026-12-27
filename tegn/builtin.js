@@ -16,27 +16,38 @@ const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const SHAPES = {
   flat: { curl: [0, 0, 0, 0], thumb: 0.35 }, spread: { curl: [0, 0, 0, 0], thumb: 1, spread: 2.2 },
   point: { curl: [0, 1, 1, 1], thumb: 0 }, L: { curl: [0, 1, 1, 1], thumb: 1 }, hook: { curl: [0.45, 1, 1, 1], thumb: 0.3 },
-  pinky: { curl: [1, 1, 1, 0], thumb: 0 }, pinch: { curl: [0.5, 0.85, 1, 1], thumb: 0.3 }, C: { curl: [0.3, 0.3, 0.3, 0.3], thumb: 0.9 },
+  pinky: { curl: [1, 1, 1, 0], thumb: 0 }, pinch: { curl: [0.5, 0.85, 1, 1], thumb: 0.3 }, C: { curl: Array(4).fill([0.5, 0.65, 0.5]), fan: [-0.1, 0, 0.1, 0.15], tip: [0.75, 0.3, 0.95] },
 };
-/** tip = pegefingerens spids, f = håndens retning, n = hvor håndfladen vender hen. */
-export function hand({ tip, f, n, shape }, left = false) {
-  const { curl, thumb, spread = 1 } = typeof shape === 'string' ? SHAPES[shape] : shape;
+const SIDE = [0.28, 0.02, -0.2, -0.4];                     // knoernes plads på tværs af hånden
+const fingerPath = (i, bend, fan) => {
+  let p = [i === 3 ? 0.88 : 0.97, SIDE[i], 0], angle = 0;
+  return [p, ...[0.45, 0.28, 0.22].map((l, j) => {
+    angle += bend[j];
+    p = add(p, [Math.cos(angle), fan, Math.sin(angle)], l * [1, 1.08, 1, 0.8][i]);
+    return p;
+  })];
+};
+/** Gør en håndform klar: bøjning af hvert led, spredning og tommelens spids (frem, side, ind). */
+function solve(shape) {
+  if (shape.bend) return shape;
+  const { curl, thumb, spread = 1, fan, tip } = typeof shape === 'string' ? SHAPES[shape] : shape;
+  const bend = curl.map((c) => (Array.isArray(c) ? c : [1.45 * c, 1.75 * c, 1.1 * c]));
+  const fans = fan || curl.map((c, i) => SIDE[i] * 0.35 * spread * (1 - (Array.isArray(c) ? 0 : c)));
+  // tip kan være et tal: tommelen rører så spidsen af den finger.
+  const at = typeof tip === 'number' ? add(fingerPath(tip, bend[tip], fans[tip])[3], [-0.08, 0.04, 0.02])
+    : tip || [0.9, 0.2 + 0.7 * thumb, 0.15];
+  return { bend, fan: fans, tip: at };
+}
+/** tip = pegefingerens spids (eller wrist = håndleddet), f = håndens retning, n = hvor håndfladen vender hen. */
+export function hand({ tip, wrist, f, n, shape }, left = false) {
+  const h = solve(shape);
   const F = unit(f), S = unit(left ? cross(n, F) : cross(F, n)), N = unit(left ? cross(F, S) : cross(S, F));
-  const at = (a, b, c = 0) => add(add(add([0, 0, 0], F, a), S, b), N, c);
-  const pts = [at(0, 0), at(0.3, 0.3, 0.05), at(0.55, 0.35 + 0.15 * thumb, 0.1),
-    at(0.75, 0.3 + 0.4 * thumb, 0.15), at(0.9, 0.2 + 0.7 * thumb, 0.15)];
-  [0.28, 0.02, -0.2, -0.4].forEach((side, i) => {
-    let p = at(i === 3 ? 0.88 : 0.97, side), angle = 0;
-    const out = side * 0.35 * spread, scale = [1, 1.08, 1, 0.8][i];
-    pts.push(p);
-    [0.45, 0.28, 0.22].forEach((l, j) => {
-      angle += curl[i] * [1.45, 1.75, 1.1][j];
-      p = add(p, add(add(at(0, 0), F, Math.cos(angle)), add(add([0, 0, 0], N, Math.sin(angle)), S, out * (1 - curl[i]))), l * scale);
-      pts.push(p);
-    });
-  });
-  const size = 0.27, origin = sub(tip, pts[8].map((v) => v * size));
-  return pts.map((p) => add(origin, p, size));
+  const root = [0.3, 0.3, 0.05], local = [[0, 0, 0], root];
+  local.push(add(mix(root, h.tip, 0.42), [0, 0.06, 0]), add(mix(root, h.tip, 0.75), [0, 0.05, 0]), h.tip);
+  h.bend.forEach((b, i) => local.push(...fingerPath(i, b, h.fan[i])));
+  const size = 0.27, pts = local.map(([a, b, c]) => add(add(add([0, 0, 0], F, a * size), S, b * size), N, c * size));
+  const origin = wrist || sub(tip, pts[8]);
+  return pts.map((p) => add(origin, p));
 }
 
 // ---------- måling af brugerens hånd ----------
@@ -91,6 +102,7 @@ const SIGNS = {
     pose: [{ right: { tip: [-1.35, 0.25, -0.2], f: [-1, -0.05, -0.1], n: [0, 1, 0], shape: 'point' } }],
   },
   allerede: {
+    never: [(h) => h.d[0] < -0.5 || h.d[0] > 0.55, 'Hold pegefingeren opad hele tiden, ikke ud til siden.'],
     form: (h) => h.point, formHint: 'finger',
     steps: [[(h) => h.d[1] < -0.5 && h.ny > 0.1, 'Start med pegefingeren opad foran skulderen.'],
       [(h, p) => h.y > p.y + 0.1 && h.ny > 0.35 && h.d[0] < 0.35, 'Slut med et kort ryk nedad og fremad.']],
@@ -206,9 +218,9 @@ const FORMS = {
   pinch: 'Saml fingerspidserne mod tommelfingeren.', C: 'Form hånden, som om du holder om et glas.',
 };
 
-function test(def, segment) {
-  const seen = segment.map(measure).filter((h) => h && def.form(h));
-  if (seen.length < Math.max(2, segment.length * (def.share || 0))) return { distance: 1, text: FORMS[def.formHint] };
+export function test(def, segment) {
+  const seen = segment.map(def.measure || measure).filter((h) => h && def.form(h));
+  if (seen.length < Math.max(2, segment.length * (def.share || 0))) return { distance: 1, text: FORMS[def.formHint] || def.formHint };
   // Find trinene i rækkefølge; et trin må afhænge af det forrige. Det sidste skal
   // holdes et øjeblik, så hånden ikke bare passerer stedet på vej op eller ned.
   const { steps, hold = 0.2 } = def, needed = Math.max(2, segment.length * hold);
@@ -225,6 +237,7 @@ function test(def, segment) {
   };
   const reached = from(0, 0, null);
   if (reached < steps.length) return { distance: 1, text: steps[reached][1] };
+  if (def.path && !def.path(seen)) return { distance: 1, text: def.pathHint };
   if (def.never && seen.filter((h) => def.never[0](h)).length > 1) return { distance: 1, text: def.never[1] };
   return { distance: 0.28 - 0.04 * def.steps.length };           // flere trin = mere sikkert
 }
@@ -235,10 +248,10 @@ export function check(word, segment) {
   return b.distance < 1 ? b : a;
 }
 
-/** Figurens film: fra hvile, gennem stillingerne, og hold til sidst. */
-export function demo(word) {
-  const poses = SIGNS[word].pose, rest = { right: [-0.62, 1.2, -0.2], left: [0.62, 1.2, -0.2] };
-  const keys = [];
+/** Figurens film: fra hvile, gennem stillingerne, og hold til sidst.
+ *  step = hvilket trin figuren er på vej til, stop = sidste billede i en stilling. */
+export function film(poses, steps = 1) {
+  const keys = [], down = (p, side) => ({ ...p, ...(p.wrist ? { wrist: [side * 0.7, 1.3, -0.2] } : { tip: [side * 0.62, 1.2, -0.2] }) });
   let t = 0;
   poses.forEach((p, i) => {
     t += i ? p.move || 350 : 500;
@@ -247,27 +260,33 @@ export function demo(word) {
     keys.push({ ...p, t });
   });
   const first = poses[0];
-  keys.unshift({ t: 0, right: { ...first.right, tip: rest.right }, left: first.left && { ...first.left, tip: rest.left } });
+  keys.unshift({ t: 0, right: down(first.right, -1), left: first.left && down(first.left, 1) });
   const blend = (a, b, k) => {
     if (!a || !b) return null;
-    const [p, q] = [a, b].map((v) => (typeof v.shape === 'string' ? SHAPES[v.shape] : v.shape));
+    const [p, q] = [solve(a.shape), solve(b.shape)];
     return {
-      tip: mix(a.tip, b.tip, k), f: mix(a.f, b.f, k), n: mix(a.n, b.n, k).map((v, i) => v + (i === 0 ? 0.001 : 0)),
-      shape: { curl: mix(p.curl, q.curl, k), thumb: p.thumb + (q.thumb - p.thumb) * k, spread: (p.spread || 1) + ((q.spread || 1) - (p.spread || 1)) * k },
+      ...(a.wrist ? { wrist: mix(a.wrist, b.wrist, k) } : { tip: mix(a.tip, b.tip, k) }),
+      f: mix(a.f, b.f, k), n: mix(a.n, b.n, k).map((v, i) => v + (i === 0 ? 0.001 : 0)),
+      shape: { bend: p.bend.map((v, i) => mix(v, q.bend[i], k)), fan: mix(p.fan, q.fan, k), tip: mix(p.tip, q.tip, k) },
     };
   };
   const elbow = (h, side) => (h ? [side * 0.78 + h[0][0] * 0.12, Math.min(0.85, 0.72 + h[0][1] * 0.12), 0] : [side * 0.62, 0.8, 0]);
-  return Array.from({ length: Math.ceil(t / 50) + 1 }, (_, i) => {
-    const now = Math.min(t, i * 50);
-    const j = Math.max(1, keys.findIndex((k) => k.t >= now)), a = keys[j - 1], b = keys[j];
-    const k = (now - a.t) / (b.t - a.t || 1), s = k * k * (3 - 2 * k);
+  const count = Math.ceil(t / 50) + 1, at = (i) => Math.min(t, i * 50);
+  const keyAt = (now) => Math.max(1, keys.findIndex((k) => k.t >= now));
+  return Array.from({ length: count }, (_, i) => {
+    const now = at(i), j = keyAt(now), a = keys[j - 1], b = keys[j];
+    const k = (now - a.t) / (b.t - a.t || 1), s = k * k * (3 - 2 * k), pose = Math.floor((j - 1) / 2);
     const r = blend(a.right, b.right, s), l = blend(a.left, b.left, s);
     const hands = [l && hand(l, true), r && hand(r)];
-    return { t: now, body: [[0, -0.7, 0], [0.5, 0, 0], [-0.5, 0, 0], elbow(hands[0], 1), elbow(hands[1], -1)], hands };
+    return {
+      t: now, body: [[0, -0.7, 0], [0.5, 0, 0], [-0.5, 0, 0], elbow(hands[0], 1), elbow(hands[1], -1)], hands,
+      step: Math.min(pose, steps - 1), stop: i === count - 1 || Math.floor((keyAt(at(i + 1)) - 1) / 2) > pose,
+    };
   });
 }
+export const demo = (word) => film(SIGNS[word].pose, SIGNS[word].steps.length);
 
-export const BUILTIN = LESSONS.flatMap((l) => l.signs).map(({ word, hand: how, face }) => ({
-  id: `std-${word}`, word, builtin: true, how: `✋ ${how} 🙂 ${face}`,
+export const BUILTIN = LESSONS.flatMap((l) => l.signs).map(({ word, hand: how, face, mimic }) => ({
+  id: `std-${word}`, word, builtin: true, how, face, mimic, captions: SIGNS[word].steps.map(([, text]) => text), trail: 8,
   samples: [demo(word)], check: (segment) => check(word, segment), limit: 0.42, clip: null, right: 0, wrong: 0,
 }));

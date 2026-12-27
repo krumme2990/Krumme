@@ -181,7 +181,7 @@ export function recognize(segment, signs, tolerance = 1) {
 export function judge(segment, target, signs, tolerance = 1) {
   const ranked = rank(segment, signs);
   const mine = ranked.find((r) => r.sign.id === target.id);
-  if (mine.distance <= target.limit * tolerance && ranked[0] === mine) return { ok: true };
+  if (mine.distance <= target.limit * tolerance && (target.builtin ? mine.distance <= ranked[0].distance : ranked[0] === mine)) return { ok: true };
   const other = ranked[0] !== mine && ranked[0].distance <= ranked[0].sign.limit * tolerance ? ranked[0].sign : null;
   const hint = mine.hint || (mine.missing > 0.25 ? 'hands' : mine.pos > mine.shape ? 'position' : 'shape');
   return { ok: false, hint, other, text: mine.text };
