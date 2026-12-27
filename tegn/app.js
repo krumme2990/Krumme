@@ -1,7 +1,7 @@
 import { Segmenter, cleanSegment, isActive, judge, limitFor, pack, recognize, usable, validSamples } from './core.js';
 import { deleteSign, loadSigns, saveSign } from './store.js';
 import { BUILTIN } from './builtin.js';
-import { QUESTION, QUIZ, SIGNS } from './lesson.js';
+import { BOOKLET, LESSON2, QUESTION, QUIZ, SIGNS } from './lesson.js';
 import { detect, loadModels, readClip } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -182,6 +182,17 @@ function renderLesson() {
         })));
     }),
     box('Sådan stiller du et ja/nej-spørgsmål', QUESTION));
+  $('lesson2').replaceChildren(...LESSON2.map((x) => {
+    const mine = own.find((s) => s.word.toLowerCase() === x.word);
+    return box(`${mine?.right ? '✅ ' : ''}${x.word}`, x, el('p', {},
+      el('a', { href: `${BOOKLET}#page=${x.page}`, target: '_blank', rel: 'noopener noreferrer', textContent: `📖 Se fotoet i heftet (side ${x.page - 1})` })),
+    el('div', { className: 'row' },
+      el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
+      el('button', {
+        className: 'primary', textContent: mine ? '🎯 Øv tegnet' : '🎥 Jeg kan det: optag',
+        onclick: () => { if (mine) { target = mine; show('practice'); } else record(x.word); },
+      })));
+  }));
   $('quiz').replaceChildren(...QUIZ.map((x) => {
     const reply = el('p', { role: 'status' });
     const buttons = x.a.map((text, i) => el('button', {
