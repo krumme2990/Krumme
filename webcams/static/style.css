@@ -1,0 +1,35 @@
+:root { --ink:#14262e; --mute:#53676f; --line:#d5dee1; --bg:#fff; --on:#0b7a4b; --off:#7c898f; --wait:#b07a00; }
+* { box-sizing:border-box; }
+body { margin:0; height:100dvh; display:grid; grid-template-columns:1fr 360px; font:16px/1.45 system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+#map { height:100%; z-index:0; }
+aside { overflow-y:auto; border-left:1px solid var(--line); }
+header { padding:20px 20px 14px; border-bottom:1px solid var(--line); }
+h1 { font-size:22px; margin:0 0 4px; }
+header p { margin:0 0 12px; color:var(--mute); }
+label { display:flex; gap:8px; align-items:center; min-height:32px; cursor:pointer; }
+#list h2 { font-size:15px; margin:18px 20px 4px; }
+.cam { display:grid; grid-template-columns:14px 1fr; gap:12px; width:100%; padding:11px 20px; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.cam:hover { background:#eff4f5; }
+.cam small { display:block; color:var(--mute); font-size:14px; }
+.dot { width:14px; height:14px; border-radius:50%; margin-top:4px; border:3px solid var(--wait); background:#fff; }
+.online .dot, .pin.online { background:var(--on); border-color:var(--on); }
+.offline .dot { border-color:var(--off); }
+.pin { width:24px!important; height:24px!important; border-radius:50%; border:5px solid var(--wait); background:#fff; box-shadow:0 0 0 2px #fff,0 1px 6px 2px #0006; }
+.pin.online { border-color:#fff; box-shadow:0 0 0 3px var(--on),0 1px 6px 3px #0006; }
+.pin.offline { border-color:var(--off); }
+:focus-visible { outline:3px solid #1769c2; outline-offset:-2px; }
+dialog { width:min(860px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); border:0; border-radius:10px; padding:18px 20px 20px; color:inherit; }
+dialog::backdrop { background:#0b1a20b3; }
+.v-head { display:flex; justify-content:space-between; gap:16px; align-items:center; margin-bottom:12px; }
+.v-head h2 { font-size:20px; margin:0; }
+#v-close { font:inherit; padding:8px 16px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+#v-media iframe { display:block; width:100%; aspect-ratio:16/9; border:0; background:#14262e; }
+.notice { padding:28px 20px; background:#eff4f5; border-radius:6px; }
+#v-text { margin:14px 0 4px; }
+#v-meta { margin:0 0 12px; color:var(--mute); font-size:14px; }
+a { color:#1259a8; }
+@media (max-width:760px) {
+  body { grid-template-columns:1fr; grid-template-rows:52dvh 1fr; }
+  #map { height:52dvh; }
+  aside { border-left:0; border-top:1px solid var(--line); }
+}

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webcams i Helsingør</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="map" aria-label="Kort over webcams"></main>
+<aside>
+  <header>
+    <h1>Webcams i Helsingør</h1>
+    <p id="summary" role="status">Henter kameraer …</p>
+    <label><input type="checkbox" id="only-online"> Vis kun dem, der sender nu</label>
+  </header>
+  <div id="list"></div>
+</aside>
+<dialog id="viewer" aria-labelledby="v-title">
+  <div class="v-head"><h2 id="v-title"></h2><button id="v-close" type="button">Luk</button></div>
+  <div id="v-media"></div>
+  <p id="v-text"></p>
+  <p id="v-meta"></p>
+  <a id="v-link" target="_blank" rel="noopener">Åbn kameraets egen side</a>
+</dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
