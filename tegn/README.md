@@ -20,7 +20,7 @@ Første gang hentes håndsporingen (ca. 28 MB). Browseren åbner normalt selv, e
 | Fane | Hvad |
 |------|------|
 | **Oversæt** | Lav tegn. Hvert ord siges højt og samles til en sætning. |
-| **Lektion** | To lektioner: tre pegetegn med kameratjek og quiz, og fire tegn med link til heftet "30 tegn fra døves tegnsprog". |
+| **Lektion** | Fem lektioner. Lektion 1 har figurer og kameratjek; resten (15 tegn og håndalfabetet) linker til heftet og ordbogens videoer. |
 | **Se tegn** | Bladr gennem dine tegn som korte videoer. |
 | **Øv** | Få et ord, lav tegnet, og få at vide om hånd, placering eller antal hænder er forkert. |
 | **Mine tegn** | Tilføj tegn med kamera eller videofil, og gem en kopi. |
