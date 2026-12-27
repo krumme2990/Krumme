@@ -1,7 +1,7 @@
 # Tegnsprog til tale
 
-> **Under udvikling: virker ikke endnu.** I browsertest kunne appen ikke lære et
-> tegn fra kamera eller video, og kroppens punkter blev placeret forkert.
+> **Tidlig version.** Hele forløbet er testet i Chromium med en konstrueret
+> testvideo og to tegn, men endnu ikke med rigtigt tegnsprog eller på en telefon.
 
 Lav et tegn foran kameraet, så siger appen ordet højt på dansk. Du lærer selv
 appen tegnene: vis et tegn tre gange, eller brug et videoklip.
@@ -15,7 +15,8 @@ bash tegn/setup.sh        # henter håndsporingen (ca. 28 MB) første gang
 | Fane | Hvad |
 |------|------|
 | **Oversæt** | Lav tegn. Hvert ord siges højt og samles til en sætning. |
-| **Lær** | Bladr gennem dine tegn som korte videoer. |
+| **Lektion** | Begynderlektion: tre tegn, mimik og en quiz. |
+| **Se tegn** | Bladr gennem dine tegn som korte videoer. |
 | **Øv** | Få et ord, lav tegnet, og få at vide om hånd, placering eller antal hænder er forkert. |
 | **Mine tegn** | Tilføj tegn med kamera eller videofil, og gem en kopi. |
 
@@ -43,7 +44,8 @@ Brug kun videoer, du selv har lavet eller har lov til at bruge.
 
 ## Privatliv
 
-Billederne behandles i browseren og sendes ingen steder hen. Tegn og klip
+Billederne behandles i browseren og sendes ingen steder hen. MediaPipe prøver selv
+at sende brugsstatistik til Google; serverens CSP blokerer det. Tegn og klip
 gemmes kun på enheden.
 
 ## Test

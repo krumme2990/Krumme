@@ -1,7 +1,7 @@
 // Kør: node --test tegn/core.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Segmenter, compare, judge, limitFor, makeFrame, mirror, pack, recognize, validSamples } from './core.js';
+import { Segmenter, cleanSegment, compare, judge, limitFor, makeFrame, mirror, pack, recognize, validSamples } from './core.js';
 
 let seed = 1;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
@@ -75,6 +75,34 @@ test('afslutter når hånden holdes stille, og giver ikke tegnet to gange', () =
   const got = run(new Segmenter({ needRest: true }), stream(rest, make('mund'), hold, rest));
   assert.equal(got.length, 1);
   assert.equal(recognize(got[0], signs)?.sign.id, 'mund');
+});
+
+test('et tegn der bare holdes stille bliver ikke kasseret', () => {
+  const hold = Array(50).fill(0).map(() => ({ body, hands: shapes.mund(1) }));
+  assert.equal(run(new Segmenter({ needRest: true }), stream(rest, hold, rest)).length, 1);
+});
+
+test('fri oversættelse siger et holdt tegn én gang, og tager det næste uden hvile', () => {
+  const hold = Array(80).fill(0).map(() => ({ body, hands: shapes.mund(1) }));
+  assert.equal(run(new Segmenter(), stream(rest, make('mund'), hold, rest)).length, 1);
+  const got = run(new Segmenter(), stream(rest, make('mund'), hold, make('vink'), rest));
+  assert.deepEqual(got.map((s) => recognize(s, signs)?.sign.id), ['mund', 'vink']);
+});
+
+test('én hånd der skifter side undervejs er stadig samme hånd', () => {
+  const flip = make('mund').map((f, i) => (i > 14 ? { ...f, hands: [f.hands[1], null] } : f));
+  assert.equal(recognize(cleanSegment(flip), signs)?.sign.id, 'mund');
+});
+
+test('virker på en langsom enhed (7 billeder i sekundet)', () => {
+  const slow = (frames) => frames.filter((_, i) => i % 4 === 0);
+  const hold = Array(50).fill(0).map(() => ({ body, hands: shapes.mund(1) }));
+  const crossing = make('mund', 1600).map((f, i) => (i > 20 ? { ...f, hands: [f.hands[1], null] } : f));
+  for (const sign of [hold, crossing, make('vink', 1600)]) {
+    assert.equal(run(new Segmenter({ needRest: true }), slow(stream(rest, sign, rest))).length, 1);
+  }
+  const [seg] = run(new Segmenter(), slow(stream(rest, crossing, rest)));
+  assert.equal(recognize(seg, signs)?.sign.id, 'mund');
 });
 
 test('afstand til kameraet er ligegyldig', () => {

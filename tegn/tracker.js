@@ -5,11 +5,22 @@ import { makeFrame } from './core.js';
 let models;
 let lastStamp = 0;
 
+// Uden rigtig grafik-hardware er CPU'en flere gange hurtigere end emuleret GPU.
+function hasRealGpu() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return false;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return !/swiftshader|llvmpipe|software|basic render/i.test(name);
+}
+
 export function loadModels() {
   models ||= (async () => {
     const files = await FilesetResolver.forVisionTasks('vendor/wasm');
     const make = async (Type, file, extra) => {
       const options = (delegate) => ({ baseOptions: { modelAssetPath: `vendor/${file}`, delegate }, runningMode: 'VIDEO', ...extra });
+      if (!hasRealGpu()) return Type.createFromOptions(files, options('CPU'));
       try { return await Type.createFromOptions(files, options('GPU')); }
       catch { return Type.createFromOptions(files, options('CPU')); }
     };

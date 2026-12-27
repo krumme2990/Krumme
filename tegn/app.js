@@ -1,5 +1,6 @@
 import { Segmenter, cleanSegment, isActive, judge, limitFor, pack, recognize, usable, validSamples } from './core.js';
 import { deleteSign, loadSigns, saveSign } from './store.js';
+import { QUESTION, QUIZ, SIGNS } from './lesson.js';
 import { detect, loadModels, readClip } from './tracker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -148,7 +149,36 @@ function figure(c, f) {
   });
 }
 
-// ---------- Lær ----------
+// ---------- Lektion ----------
+function renderLesson() {
+  const part = (label, text) => el('p', {}, el('b', { textContent: `${label}: ` }), text);
+  const box = (title, x, ...more) => el('article', { className: 'box' }, el('h2', { textContent: title }),
+    part('✋ Hånd', x.hand), part('🙂 Ansigt og krop', x.face), ...more);
+  $('lesson').replaceChildren(
+    ...SIGNS.map((x) => {
+      const known = signs.find((s) => s.word === x.word);
+      return box(x.word, x, el('div', { className: 'row' },
+        el('button', { textContent: '🔊 Hør ordet', onclick: () => speak(x.word) }),
+        el('button', {
+          className: 'primary', textContent: known ? '🎯 Øv tegnet' : '🎥 Lær appen tegnet',
+          onclick: () => { if (known) { target = known; show('practice'); } else record(x.word); },
+        })));
+    }),
+    box('Sådan stiller du et ja/nej-spørgsmål', QUESTION));
+  $('quiz').replaceChildren(...QUIZ.map((x) => {
+    const reply = el('p', { role: 'status' });
+    const buttons = x.a.map((text, i) => el('button', {
+      textContent: text,
+      onclick: () => {
+        buttons.forEach((b, k) => { b.className = k === i ? (i === x.right ? 'right' : 'wrong') : ''; });
+        say(i === x.right ? `✅ Rigtigt! ${x.why}` : 'Ikke helt. Prøv igen.', reply);
+      },
+    }));
+    return el('article', { className: 'box' }, el('b', { textContent: x.q }), el('div', { className: 'row answers' }, ...buttons), reply);
+  }));
+}
+
+// ---------- Se tegn ----------
 let players = [], watcher = null;
 function renderLearn() {
   clearLearn();
@@ -281,6 +311,7 @@ async function addSamples(word, samples, clip) {
   await save(sign);
   $('word').value = '';
   renderSigns();
+  if (view === 'lesson') renderLesson();
 }
 function renderSigns() {
   $('list').replaceChildren(...signs.map((s) => el('div', { className: 'item' },
@@ -431,7 +462,7 @@ function show(name) {
   clearLearn();
   document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== `view-${name}`; });
   document.querySelectorAll('nav button').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
-  ({ learn: renderLearn, practice: startPractice, speak: startSpeak, signs: renderSigns })[name]();
+  ({ lesson: renderLesson, learn: renderLearn, practice: startPractice, speak: startSpeak, signs: renderSigns })[name]();
 }
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => show(b.dataset.view); });
 document.addEventListener('visibilitychange', () => {

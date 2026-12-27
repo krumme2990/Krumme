@@ -49,6 +49,17 @@ export function cleanSegment(frames) {
   while (b >= a && !isActive(frames[b])) b--;
   const out = frames.slice(a, b + 1).filter(Boolean)
     .map((f) => ({ ...f, hands: f.hands.map((h) => (h && h[0][1] < REST_Y ? h : null)) }));
+  // Ses der næsten kun én hånd ad gangen, er det den samme hånd hele vejen,
+  // også når den krydser kroppen og ligner den anden.
+  const seen = [0, 1].map((s) => out.filter((f) => f.hands[s]).length);
+  const both = out.filter((f) => f.hands[0] && f.hands[1]).length;
+  if (both < out.length * 0.25) {
+    const main = seen[0] > seen[1] ? 0 : 1;
+    for (const f of out) {
+      const h = f.hands[main] || f.hands[1 - main];
+      f.hands = main ? [null, h] : [h, null];
+    }
+  }
   for (const side of [0, 1]) {
     let last = -1;
     for (let i = 0; i < out.length; i++) {
@@ -87,7 +98,12 @@ function shapeOf(hand) {
   return hand.map((p) => [(p[0] - w[0]) / size, (p[1] - w[1]) / size, ((p[2] - w[2]) / size) * Z_WEIGHT]);
 }
 
-const prepare = (frames) => resample(frames).map((f) => f.hands.map((h) => h && { shape: shapeOf(h), pos: h[0] }));
+function prepare(frames) {
+  // Med kun én hånd er det placeringen, der tæller, ikke om sporingen kaldte den højre.
+  const single = !frames.some((f) => f.hands[0] && f.hands[1]);
+  return resample(frames).map((f) => (single ? [null, f.hands[0] || f.hands[1]] : f.hands)
+    .map((h) => h && { shape: shapeOf(h), pos: h[0] }));
+}
 
 function frameCost(a, b) {
   let shape = 0, pos = 0, missing = 0, n = 0;
@@ -170,6 +186,11 @@ export function judge(segment, target, signs, tolerance = 1) {
   return { ok: false, hint, other };
 }
 
+/** Er hånden flyttet væk fra det sted, hvor sidste tegn blev holdt? */
+function movedFrom(held, frame) {
+  return frame.hands.some((h) => h && held.hands.every((o) => !o || [0, 8, 20].some((p) => dist2(h[p], o[p]) > 0.18)));
+}
+
 /** Finder automatisk hvor et tegn starter og slutter i en strøm af frames. */
 export class Segmenter {
   constructor({ needRest = false, stillMs = 650, lostMs = 350, minMs = 350, maxMs = 5000 } = {}) {
@@ -191,7 +212,7 @@ export class Segmenter {
 
     if (this.state === 'wait') {           // vent på hvile (eller ny bevægelse i fri tale)
       if (lost) this.reset();
-      else if (!this.needRest && active && !this.isStill(t)) this.begin(frame);
+      else if (!this.needRest && active && movedFrom(this.held, frame)) this.begin(frame);
       return null;
     }
     if (this.state === 'idle') {
@@ -200,7 +221,7 @@ export class Segmenter {
     }
     if (active) this.frames.push(frame);
     if (lost) return this.finish(0, true);
-    if (active && this.isStill(t) && t - this.frames[0].t > this.stillMs) return this.finish(this.stillMs - 150, false);
+    if (active && this.frames.length >= 6 && t - this.frames[0].t > this.stillMs && this.isStill(t)) return this.finish(this.stillMs - 150, false);
     if (t - this.frames[0].t > this.maxMs) return this.finish(0, false);
     return null;
   }
@@ -210,10 +231,13 @@ export class Segmenter {
   isStill(t) {
     const r = this.recent;
     if (r.length < 4 || t - r[0].t < this.stillMs * 0.8) return false;
-    for (const s of [0, 1]) for (const p of [0, 4, 8, 12, 20]) {
+    // En enlig hånd følges, selv om den skifter mellem at tælle som højre og venstre.
+    const single = !r.some((f) => f.hands[0] && f.hands[1]);
+    const track = (f, s) => (single ? f.hands[0] || f.hands[1] : f.hands[s]);
+    for (const s of single ? [0] : [0, 1]) for (const p of [0, 4, 8, 12, 20]) {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const f of r) {
-        const q = f.hands[s] && f.hands[s][p];
+        const q = track(f, s)?.[p];
         if (!q) continue;
         x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]);
         y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]);
@@ -224,15 +248,18 @@ export class Segmenter {
   }
 
   finish(trimMs, rested) {
-    const end = this.frames[this.frames.length - 1].t - trimMs;
+    // Klip stilstanden af, men behold nok til at et stillestående tegn tæller med.
+    const last = this.frames[this.frames.length - 1].t;
+    const end = Math.max(last - trimMs, Math.min(last, this.frames[0].t + this.minMs + 150));
     const seg = cleanSegment(this.frames.filter((f) => f.t <= end));
+    const held = this.frames[this.frames.length - 1];
     this.reset();
-    if (!rested) this.state = 'wait';
+    if (!rested) { this.state = 'wait'; this.held = held; this.lastActive = held.t; }
     return usable(seg, this.minMs) ? seg : null;
   }
 }
 
-export const usable = (seg, minMs = 350) => seg.length >= 5 && seg[seg.length - 1].t - seg[0].t >= minMs;
+export const usable = (seg, minMs = 350) => seg.length >= 4 && seg[seg.length - 1].t - seg[0].t >= minMs;
 
 /** Gør et segment småt nok til at gemme: 20 frames, 3 decimaler, tid fra 0. */
 export function pack(segment) {
