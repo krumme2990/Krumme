@@ -29,6 +29,7 @@
   select { width: 100%; margin-bottom: 12px; }
   dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
   dt { font-weight: 650; } dd { margin: 0; color: #c9c1b3; }
+  #engine { margin: 4px 0 0; }
   #seen { margin: 0; color: #ffcf99; }
 </style>
 </head>
@@ -63,6 +64,7 @@
   </div>
   <select id="cams" aria-label="Vælg kamera"></select>
   <p id="seen"></p>
+  <p id="engine"></p>
 </aside>
 
 <script type="module">
@@ -208,7 +210,6 @@ function shield(x, y, R, k) {
 /* ---------- Hænder ---------- */
 let hands = [];
 const link = { e: 0, x: 0, y: 0, cool: 0 };
-const FOLLOW = LITE ? .85 : .65;         // færre målinger pr. sekund kræver mindre udglatning
 const TIPS = [4, 8, 12, 16, 20];
 
 // Vinklen i det midterste fingerled afgør, om fingeren er strakt. Det virker uanset, hvordan hånden vender.
@@ -236,10 +237,9 @@ function updateHands(result, now) {
       free.delete(h);
       const dt = Math.max(.008, (now - h.seen) / 1000);
       h.vel = mix(h.vel, { x: (palm.x - h.raw.x) / dt, y: (palm.y - h.raw.y) / dt }, .6);
-      h.pts = h.pts.map((p, k) => mix(p, pts[k], FOLLOW));
-      h.palm = mix(h.palm, palm, FOLLOW); h.size += (size - h.size) * .3;
+      h.goal = pts; h.size += (size - h.size) * .3;
     } else {
-      h = { pts, palm, size, vel: { x: 0, y: 0 }, gesture: 'none', cand: '', n: 0, since: now, charge: 0, held: 0, shield: 0, cool: 0, trail: null, switched: false };
+      h = { pts, goal: pts, palm, size, vel: { x: 0, y: 0 }, gesture: 'none', cand: '', n: 0, since: now, charge: 0, held: 0, shield: 0, cool: 0, trail: null, switched: false };
       hands.push(h);
     }
     h.raw = palm; h.seen = now;
@@ -248,11 +248,16 @@ function updateHands(result, now) {
     if (h.n >= (LITE ? 2 : 3) && g !== h.gesture) { h.gesture = g; h.since = now; h.switched = false; }
   });
   hands = hands.filter(h => {
-    if (now - h.seen < 220) return true;
+    if (now - h.seen < 320) return true;
     // Hurtige kast bliver så slørede, at sporingen taber hånden. Kast alligevel.
     if (h.charge > .5 && speed(h) > 5) launch(h);
     return false;
   });
+}
+// Glid mod den seneste måling i hvert billede, så hænderne følges jævnt, selv når målingerne er få
+function followHands(dt) {
+  const k = 1 - Math.exp(-28 * dt);
+  for (const h of hands) { h.pts = h.pts.map((p, i) => mix(p, h.goal[i], k)); h.palm = mix(h.palm, h.raw, k); }
 }
 const speed = h => Math.hypot(h.vel.x, h.vel.y) / h.size;   // håndlængder pr. sekund
 const orbPos = h => { const d = mix(h.pts[0], h.pts[9], 1.12); return mix(h.palm, d, .6); };
@@ -368,17 +373,20 @@ function drawWaves(dt) {
 let tracker = null, lastFrame = -1, lastTrack = 0, lastT = 0, lastSeenText = '';
 const NAMES = { open: 'åben hånd', fist: 'knyttet', point: 'peger', peace: 'to fingre', horns: 'horn', none: 'andet' };
 
+function onHands(result, t) {
+  updateHands(result, t);
+  const txt = hands.length ? 'Ser: ' + hands.map(h => NAMES[h.gesture]).join(' + ') : 'Ser ingen hænder endnu';
+  if (txt !== lastSeenText) $('seen').textContent = lastSeenText = txt;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (LITE && now - lastT < 28) return;    // højst ca. 30 billeder i sekundet
   const dt = Math.min(.05, (now - lastT) / 1000 || .016); lastT = now; time += dt;
   if (video.readyState < 2) return;
-  if (video.currentTime !== lastFrame && (!LITE || now - lastTrack > 60)) {
-    lastFrame = video.currentTime; lastTrack = now;
-    updateHands(tracker.detectForVideo(video, now), now);
-    const txt = hands.length ? 'Ser: ' + hands.map(h => NAMES[h.gesture]).join(' + ') : 'Ser ingen hænder endnu';
-    if (txt !== lastSeenText) $('seen').textContent = lastSeenText = txt;
+  if (!tracker.busy && video.currentTime !== lastFrame && (!LITE || now - lastTrack > 45)) {
+    lastFrame = video.currentTime; lastTrack = now; tracker.track(now);
   }
+  followHands(dt);
   const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh) * (shake > .5 ? 1.04 : 1);
   ctx.setTransform(Q, 0, 0, Q, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.translate(W / 2 + rnd(-shake, shake), H / 2 + rnd(-shake, shake)); if (mirror) ctx.scale(-1, 1);
@@ -397,23 +405,77 @@ const VERSION = '1.5.0';
 const CDNS = [`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`, `https://unpkg.com/@mediapipe/tasks-vision@${VERSION}`];
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-async function loadTracker() {
-  let err;
-  for (const cdn of CDNS) for (const delegate of ['GPU', 'CPU']) {
-    try {
-      const { FilesetResolver, HandLandmarker } = await import(`${cdn}/vision_bundle.mjs`);
-      const files = await FilesetResolver.forVisionTasks(`${cdn}/wasm`);
-      return await HandLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numHands: 2,
-        minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .4,
-      });
-    } catch (e) { err = e; console.warn(cdn, delegate, e); }
+// Motoren kører i en worker, så billedet ikke står stille, mens hænderne findes.
+// Funktionen sendes som tekst til workeren og må derfor ikke bruge noget udefra.
+function makeEngine(post) {
+  let tracker = null, stamp = 0;
+  const detect = (t, img) => t.detectForVideo(img, stamp = Math.max(stamp + 1, performance.now()));
+  async function create({ cdn, model, delegate, img }) {
+    const { FilesetResolver, HandLandmarker } = await import(`${cdn}/vision_bundle.mjs`);
+    const files = await FilesetResolver.forVisionTasks(`${cdn}/wasm`);
+    const min = delegate === 'CPU' ? .3 : .5;   // CPU-udgaven er mere forsigtig og overser ellers hænder
+    const t = await HandLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: model, delegate }, runningMode: 'VIDEO', numHands: 2,
+      minHandDetectionConfidence: min, minHandPresenceConfidence: min, minTrackingConfidence: .4,
+    });
+    const ms = [];
+    for (let i = 0; i < 7; i++) {
+      const t0 = performance.now(); detect(t, img);
+      if (i > 1) ms.push(performance.now() - t0);  // de første er opvarmning
+    }
+    return { t, delegate, ms: ms.sort((a, b) => a - b)[2] };
   }
-  throw Object.assign(new Error('tracker'), { cause: err });
+  return async m => {
+    if (m.type === 'frame') {
+      let result = { landmarks: [], worldLandmarks: [] };
+      try { const d = detect(tracker, m.img); result = { landmarks: d.landmarks, worldLandmarks: d.worldLandmarks }; }
+      catch (e) { console.warn(e); }
+      m.img.close(); post({ type: 'hands', result, t: m.t }); return;
+    }
+    // Uden rigtig grafikhjælp er GPU-vejen mange gange langsommere end CPU'en. Mål, og vælg den hurtigste.
+    let error = '';
+    for (const cdn of m.cdns) {
+      let best = null;
+      for (const delegate of ['GPU', 'CPU']) {
+        try {
+          const c = await create({ ...m, cdn, delegate });
+          if (!best || c.ms < best.ms) { best?.t.close(); best = c; } else c.t.close();
+          if (best.ms < 25) break;
+        } catch (e) { error = String(e); console.warn(cdn, delegate, e); }
+      }
+      if (best) { tracker = best.t; post({ type: 'ready', delegate: best.delegate, ms: best.ms }); return; }
+    }
+    post({ type: 'failed', error });
+  };
+}
+function startEngine(inWorker) {
+  return new Promise(async (ok, fail) => {
+    let send;
+    const api = { busy: false, async track(t) {
+      api.busy = true;
+      try { const img = await createImageBitmap(video); send({ type: 'frame', img, t }, [img]); } catch { api.busy = false; }
+    } };
+    const receive = m => {
+      if (m.type === 'hands') { api.busy = false; onHands(m.result, m.t); }
+      else if (m.type === 'ready') { $('engine').textContent = `Sporing: ${m.delegate}, ${Math.round(m.ms)} ms`; ok(api); }
+      else fail(new Error(m.error));
+    };
+    if (inWorker) {
+      const code = `const run = (${makeEngine})(m => postMessage(m)); onmessage = e => run(e.data);`;
+      const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));   // modul-workere må ikke startes fra file://
+      w.onmessage = e => receive(e.data); w.onerror = e => fail(new Error(e.message || 'worker'));
+      send = (m, transfer) => w.postMessage(m, transfer);
+    } else send = makeEngine(receive);
+    send({ type: 'init', cdns: CDNS, model: MODEL, img: await createImageBitmap(video) });
+  });
+}
+async function loadTracker() {
+  try { return await startEngine(true); } catch (e) { console.warn('Worker virkede ikke, prøver uden', e); }
+  try { return await startEngine(false); } catch (e) { throw Object.assign(new Error('tracker'), { cause: e }); }
 }
 async function openCamera(deviceId) {
   video.srcObject?.getTracks().forEach(t => t.stop());
-  const size = { width: { ideal: 1280 * Q }, height: { ideal: 720 * Q }, frameRate: { ideal: 30 } };
+  const size = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
   video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { ...size, deviceId: { exact: deviceId } } : size });
   await video.play();
   const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');

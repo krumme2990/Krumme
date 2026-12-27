@@ -29,3 +29,9 @@ Taster: **1-4** element, **V** lodret, **M** spejl, **D** mørkere baggrund, **F
 
 Videoen behandles i browseren. Siden henter [MediaPipe](https://www.npmjs.com/package/@mediapipe/tasks-vision)
 og håndmodellen fra nettet, så den kræver internet. Dens CSP blokerer bibliotekets statistik-kald.
+
+## Hvis det hakker
+
+Brug `magi-let.html`. Det er samme kode som `magi.html`, men når filnavnet indeholder "let", tegner den i halv opløsning
+med færre gnister og højst 30 billeder i sekundet. Begge måler ved start, om grafikkortet eller processoren finder
+hænderne hurtigst. Resultatet står nederst i menuen.
