@@ -128,7 +128,13 @@ const scenes=[
  rr(0,1200,120,330,60,'#1e5b65');rr(960,1200,120,330,60,'#1e5b65');laptop(300,1520,.85);laptop(780,1520,.85);for(let i=0;i<5;i++)rr(120+i*200,1720+rnd(i)*90,60,26,13,cols[i]);
  let k=stamp(47.2,48.9);g.globalAlpha=k;rr(250,1580,580,120,40,'#17142b');txt('1. januar kl. 08:43',540,1642,56,'#ffe27a',800);g.globalAlpha=1;
  say(5,330,690,310,800,.6);say(6,740,690,740,810,1.2)}],
-[54.8,59.01,()=>{sky();burst(55.4,250,420,280,cols[1],80);burst(56.2,840,480,280,cols[0],81);burst(57.6,300,300,280,cols[3],82);burst(58.2,800,330,260,cols[2],83);city();g.shadowColor='#080a24';g.shadowBlur=40;let k=spring(T-55);g.save();g.translate(540,850);g.scale(k,k);txt('Godt nytår,',0,-75,120,'#ffe27a',800);txt('Benjamin!',0,85,175,'#fff',900);g.restore();g.shadowBlur=0;bubble('...FM27?',740,1140,860,1270,T-57,{bg:'#5dffa6',px:76})}]];
+[54.8,63.01,()=>{sky();burst(55.4,250,420,280,cols[1],80);burst(56.2,840,480,280,cols[0],81);burst(57.6,300,300,280,cols[3],82);burst(58.2,800,330,260,cols[2],83);burst(59.6,540,230,300,cols[0],84);burst(60.6,200,560,260,cols[4],85);burst(61.3,880,520,260,cols[1],86);city();g.shadowColor='#080a24';g.shadowBlur=40;let k=spring(T-55);g.save();g.translate(540,mix(850,370,ss(58.3,59,T)));g.scale(k,k);txt('Godt nytår,',0,-75,120,'#ffe27a',800);txt('Benjamin!',0,85,175,'#fff',900);g.restore();g.shadowBlur=0;if(T<58.4)bubble('...FM27?',740,1140,860,1270,T-57,{bg:'#5dffa6',px:76});
+ if(T>58.4){let u=1-(1-cl((T-58.4)/.6))**3,y=mix(2700,1660,u),c=ss(60.9,61.3,T);
+  char(M,300,y,1.15,{legs:0,headset:1,L:[-130,-60],R:[mix(150,185,c),mix(-190,-330,c)],itemR:glass,smile:1,brow:.5,mouth:talk('M'),look:[.9,0],tilt:.05});
+  char(B,780,y,1.15,{legs:0,hat:cols[0],hatr:.15,L:[mix(-150,-185,c),mix(-190,-330,c)],R:[130,-60],itemL:glass,smile:1,brow:.4,look:[-.9,0],tilt:-.05});
+  if(T>61.25)glow(540,1130,260,'#ffe9a0',cl(1-(T-61.25)/.7));
+  g.fillStyle='#2a2748';g.fillRect(0,1600,W,36);for(let x=20;x<W;x+=88)g.fillRect(x,1630,26,400);
+  if(T>59)bubble(line(7).text,470,770,310,930,T-line(7).t,{px:68,mw:800})}}]];
 function render(t){T=t;g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.shadowBlur=0;const s=scenes.find(s=>t>=s[0]&&t<s[1]);s[2]();
- if(t>58.4){g.globalAlpha=cl((t-58.4)/.55);g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalAlpha=1}}
+ if(t>62.5){g.globalAlpha=cl((t-62.5)/.45);g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalAlpha=1}}
 </script>

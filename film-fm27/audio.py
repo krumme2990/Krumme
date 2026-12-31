@@ -51,7 +51,7 @@ def music(t0,t1,bpm,ch,v,dr=1,cut=None):
     out=keep+(lp(m,cut) if cut else m)*v
 C=[[60,64,67,72],[57,60,64,69],[53,57,60,65],[55,59,62,67]]; mi=[[57,60,64,69],[53,57,60,65]]
 music(0,4.5,124,C,.3); music(4.5,10.5,124,C,.32); music(12,19,92,mi,.3,.5); music(19,27,140,mi,.32); music(27,33.4,124,C,.2)
-music(35.5,41,124,C,.26); music(47.2,54.6,76,C,.3,0); music(54.8,59,124,C,.32)
+music(35.5,41,124,C,.26); music(47.2,54.6,76,C,.3,0); music(54.8,58.4,124,C,.32); music(58.4,63,92,C,.26,.4)
 for l in D['lines']: add(l['t'],babble(l['who'],l['d'],l['text']),.36)
 for t in D['dings']: add(t,ding(),.3)
 for t in D['sent']: add(t,pluck(67,.2,18),.3)
@@ -61,5 +61,6 @@ for i in range(3): add(33.5+i*1.7,bell(55),.3)                        # rådhusk
 t=tt(4.5); cheer=lp(rng.normal(size=len(t)),1500)*np.minimum(1,t/.1)*np.exp(-.9*t)*(1+.4*np.sin(2*np.pi*5*t)); add(33.5,cheer,.13)
 add(41.4,lp(rng.normal(size=int(.6*R)),900)*np.sin(np.pi*np.arange(int(.6*R))/(.6*R))**2,.22)  # suk
 add(44.7,np.sin(2*np.pi*(300*tt(.25)+1400*tt(.25)**2))*np.exp(-8*tt(.25)),.25)                 # op!
+add(61.25,pluck(96,.8,5)+pluck(103,.8,6),.3)  # skål
 e=np.ones(N); k=int(.5*R); e[-k:]=np.linspace(1,0,k); out=np.tanh(out*1.25)*e; out*=.89/abs(out).max()
 w=wave.open(sys.argv[1],'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((out*32767).astype('<i2').tobytes())

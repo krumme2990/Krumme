@@ -6,5 +6,6 @@ const b=await chromium.launch();
 if(stills){const p=await open(b);let i=0;for(const t of stills.split(','))fs.writeFileSync(`${out}/s${String(i++).padStart(2,'0')}.jpg`,await shot(p,+t));return b.close()}
 const ff=spawn('ffmpeg',['-y','-loglevel','error','-f','image2pipe','-c:v','mjpeg','-r','30','-i','-','-c:v','libx264','-crf','19','-preset','medium','-pix_fmt','yuv420p',out],{stdio:['pipe','inherit','inherit']});
 const ps=await Promise.all([0,1,2,3].map(()=>open(b))),N=D.dur*30;
-for(let i=0;i<N;i+=4){const r=await Promise.all(ps.map((p,k)=>i+k<N?shot(p,(i+k)/30):null));for(const x of r)if(x&&!ff.stdin.write(x))await new Promise(r=>ff.stdin.once('drain',r))}
+const A=+(process.argv[4]||0)*30,Z=process.argv[5]?+process.argv[5]*30:N; // valgfrit udsnit i sekunder
+for(let i=A;i<Z;i+=4){const r=await Promise.all(ps.map((p,k)=>i+k<Z?shot(p,(i+k)/30):null));for(const x of r)if(x&&!ff.stdin.write(x))await new Promise(r=>ff.stdin.once('drain',r))}
 ff.stdin.end();await new Promise(r=>ff.on('close',r));await b.close()})();
